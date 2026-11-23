@@ -1,0 +1,57 @@
+# CodeRabbit Configuration for ScholarDesk
+# Documentation: https://docs.coderabbit.ai
+
+language: "en-US"
+
+early_access: false
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+      - "master"
+      - "develop"
+
+  # Path filters
+  path_filters:
+    - "!**/dist/**"
+    - "!**/node_modules/**"
+    - "!**/__pycache__/**"
+    - "!**/.pytest_cache/**"
+    - "!backend/uploads/**"
+    - "!backend/*.db"
+
+  # ScholarDesk Domain-Specific Code Review Instructions
+  instructions: |
+    You are reviewing ScholarDesk, a confidential academic peer review and editorial support platform.
+    Strictly verify the following domain invariants in every Pull Request:
+    
+    1. STRICT EDITORIAL ANONYMITY:
+       - Under NO circumstances should any API response, schema, or UI leak an administrator's personal details, email, or internal user ID.
+       - Staff comments and replies must ALWAYS be presented as 'ScholarDesk Academic Team' with is_staff=True.
+       - Verify that endpoints (/requests, /comments) serialize staff messages with the anonymous platform identity.
+    
+    2. ROLE-BASED ACCESS CONTROL & SECURITY:
+       - Ensure all /admin/* endpoints are strictly protected by require_admin dependency.
+       - Ensure users can only view, download, or edit their own manuscript submissions.
+       - Passwords must be hashed with bcrypt; never store or log plain-text credentials.
+       
+    3. PAYMENT INTEGRITY (RAZORPAY):
+       - User payments can ONLY be initiated after an admin accepts and finalizes the quote (status == 'price_set').
+       - All Razorpay checkout completions (/payments/verify) and incoming webhooks (/payments/webhook) must cryptographically verify the HMAC-SHA256 signature using the appropriate secret.
+       
+    4. FILE UPLOADS:
+       - Validate file extensions against the whitelist (.pdf, .docx, .doc, .txt, .png, .jpg, .jpeg, .zip).
+       - Enforce a 25MB maximum file size limit.
+       - Only administrators can upload files with kind='delivery'.
+
+chat:
+  auto_reply: true

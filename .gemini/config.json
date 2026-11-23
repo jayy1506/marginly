@@ -1,0 +1,15 @@
+{
+  "project_name": "ScholarDesk",
+  "version": "1.0.0",
+  "framework": {
+    "backend": "FastAPI",
+    "frontend": "React + Vite",
+    "database": "SQLAlchemy + SQLite"
+  },
+  "workflow": {
+    "standard": "GSD",
+    "loop": "Ralph Loop",
+    "speed": "Ponytail",
+    "reviewer": "CodeRabbit"
+  }
+}
