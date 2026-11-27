@@ -1,5 +1,5 @@
 services:
-  # Backend Web Service (FastAPI + Gunicorn)
+  # 1. Backend Web Service (FastAPI + Gunicorn)
   - type: web
     name: scholardesk-api
     runtime: python
@@ -17,7 +17,9 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "1440"
       - key: DATABASE_URL
-        value: "sqlite:///./scholardesk.db"
+        fromDatabase:
+          name: scholardesk-db
+          property: connectionString
       - key: STORAGE_TYPE
         value: "local"
       - key: UPLOAD_DIR
@@ -29,7 +31,7 @@ services:
       - key: ADMIN_NAME
         value: "ScholarDesk Admin"
 
-  # Frontend Static Site (React Vite)
+  # 2. Frontend Static Site (React Vite)
   - type: web
     name: scholardesk-client
     runtime: static
@@ -47,3 +49,11 @@ services:
           type: web
           name: scholardesk-api
           property: host
+
+# 3. Render Managed PostgreSQL Database
+databases:
+  - name: scholardesk-db
+    databaseName: scholardesk
+    user: scholardesk_user
+    region: oregon
+    plan: free
