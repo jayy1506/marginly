@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { requestsApi } from '../api/requests';
 import { adminApi } from '../api/admin';
+import { paymentsApi } from '../api/payments';
 import { CommentThread } from '../components/CommentThread';
 import {
   Shield,
@@ -17,13 +18,16 @@ import {
   Layers,
   Building,
   Calendar,
-  Send
+  Send,
+  CreditCard,
+  QrCode,
+  Image as ImageIcon
 } from 'lucide-react';
 
 export const AdminRequestDetail = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [request, setRequest] = useState(null);
+  const [paymentRecord, setPaymentRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState('');
@@ -36,11 +40,22 @@ export const AdminRequestDetail = () => {
   const [deliveryFile, setDeliveryFile] = useState(null);
   const [uploadingDelivery, setUploadingDelivery] = useState(false);
 
+  // Payment proof rejection modal state
+  const [showPaymentRejectModal, setShowPaymentRejectModal] = useState(false);
+  const [paymentRejectReason, setPaymentRejectReason] = useState('');
+
   const fetchRequest = async () => {
     try {
       const data = await requestsApi.getRequestById(id);
       setRequest(data);
       if (data.price) setCustomPrice(data.price.toString());
+
+      try {
+        const pData = await paymentsApi.getPaymentDetails(id);
+        setPaymentRecord(pData);
+      } catch (pErr) {
+        setPaymentRecord(null);
+      }
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load request details');
     } finally {
@@ -111,6 +126,41 @@ export const AdminRequestDetail = () => {
     }
   };
 
+  const handleApprovePayment = async () => {
+    setUpdating(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await paymentsApi.adminApprovePayment(id, 'Verified against PhonePe bank statement');
+      setSuccessMsg('Payment verified and approved! Request marked as PAID.');
+      await fetchRequest();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to approve payment');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleRejectPayment = async () => {
+    if (!paymentRejectReason.trim()) {
+      setError('Please provide a reason for rejecting the payment proof.');
+      return;
+    }
+    setUpdating(true);
+    setError('');
+    try {
+      await paymentsApi.adminRejectPayment(id, paymentRejectReason.trim());
+      setSuccessMsg('Payment proof rejected. Request reset to quote ready for user re-submission.');
+      setShowPaymentRejectModal(false);
+      setPaymentRejectReason('');
+      await fetchRequest();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to reject payment');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-24 text-center">
@@ -168,7 +218,7 @@ export const AdminRequestDetail = () => {
               </span>
               <span className="text-xs text-slate-400">Request #{request.id}</span>
               <span className="text-xs font-bold uppercase text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                Status: {request.status.replace('_', ' ')}
+                Status: {request.status.replace(/_/g, ' ')}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">{request.title}</h1>
@@ -208,7 +258,6 @@ export const AdminRequestDetail = () => {
               </>
             )}
 
-            {/* Quick status progress buttons */}
             {request.status === 'paid' && (
               <button
                 onClick={() => handleStatusChange('in_progress')}
@@ -256,14 +305,114 @@ export const AdminRequestDetail = () => {
                 {request.price ? 'Update Fee & Notify Author' : 'Set Fee & Move to Price Set'}
               </button>
               <span className="text-[11px] text-slate-400">
-                (Saves quote and triggers automated email to {request.contact_email})
+                (Saves quote and prompts author to scan PhonePe QR code)
               </span>
             </form>
           </div>
         </div>
       </div>
 
-      {/* Rejection Modal */}
+      {/* Payment UTR Verification Card (When author submits proof) */}
+      {paymentRecord && (
+        <div className="bg-white rounded-2xl border-2 border-purple-200 p-6 shadow-sm mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 mb-4">
+            <div className="flex items-center space-x-2">
+              <QrCode className="w-5 h-5 text-purple-600" />
+              <h3 className="text-sm font-bold text-slate-900">PhonePe / UPI Payment Reconciliation</h3>
+            </div>
+            <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${
+              paymentRecord.status === 'paid' ? 'bg-emerald-100 text-emerald-800' :
+              paymentRecord.status === 'pending_verification' ? 'bg-amber-100 text-amber-800 animate-pulse' :
+              'bg-red-100 text-red-800'
+            }`}>
+              {paymentRecord.status === 'pending_verification' ? 'Awaiting Bank Match' : paymentRecord.status.toUpperCase()}
+            </span>
+          </div>
+
+          <div className="grid sm:grid-cols-3 gap-4 text-xs mb-4">
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+              <span className="text-slate-400 font-semibold uppercase text-[10px]">Submitted UTR / Ref Number</span>
+              <p className="font-mono text-sm font-bold text-purple-900 mt-1">{paymentRecord.utr_number || 'N/A'}</p>
+            </div>
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+              <span className="text-slate-400 font-semibold uppercase text-[10px]">Amount Paid</span>
+              <p className="text-sm font-bold text-slate-900 mt-1">₹{paymentRecord.amount.toLocaleString()} INR</p>
+            </div>
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+              <span className="text-slate-400 font-semibold uppercase text-[10px]">Payment Proof Screenshot</span>
+              {paymentRecord.proof_file_url ? (
+                <a
+                  href={`http://localhost:8000${paymentRecord.proof_file_url}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold text-brand-600 hover:underline flex items-center space-x-1 mt-1"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>View Attached Screenshot</span>
+                </a>
+              ) : (
+                <p className="text-slate-400 mt-1">No screenshot attached</p>
+              )}
+            </div>
+          </div>
+
+          {/* Admin Verification Action Buttons */}
+          {request.status === 'payment_verification_pending' && (
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+              <button
+                onClick={handleApprovePayment}
+                disabled={updating}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition shadow-sm flex items-center space-x-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Confirm Bank Match & Approve Payment</span>
+              </button>
+              <button
+                onClick={() => setShowPaymentRejectModal(true)}
+                disabled={updating}
+                className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-xs rounded-lg border border-red-200 transition flex items-center space-x-1.5"
+              >
+                <XCircle className="w-4 h-4" />
+                <span>Reject Invalid UTR</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Payment Rejection Modal */}
+      {showPaymentRejectModal && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <h3 className="text-sm font-bold text-slate-900">Reject Payment Proof</h3>
+            <p className="text-xs text-slate-500 mt-1">Explain why the transaction could not be matched with bank records.</p>
+            <textarea
+              rows="3"
+              value={paymentRejectReason}
+              onChange={(e) => setPaymentRejectReason(e.target.value)}
+              placeholder="e.g. UTR not found on PhonePe/Bank statement, or amount does not match..."
+              className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-3 mt-3 focus:outline-none focus:ring-1 focus:ring-red-500"
+            ></textarea>
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                onClick={() => setShowPaymentRejectModal(false)}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRejectPayment}
+                disabled={updating}
+                className="px-4 py-1.5 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg transition"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Manuscript Rejection Modal */}
       {showRejectModal && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
@@ -302,7 +451,7 @@ export const AdminRequestDetail = () => {
           <span>Upload Final Editorial Deliverables</span>
         </h3>
         <p className="text-xs text-slate-500 mb-4">
-          Upload completed tracked-changes docx, formatted PDF, or comprehensive peer review report. Uploading automatically sets status to <strong>DELIVERED</strong> and notifies the author.
+          Upload completed tracked-changes docx, formatted PDF, or comprehensive peer review report. Uploading automatically sets status to <strong>DELIVERED</strong>. Full file downloads will be accessible immediately to paid authors.
         </p>
 
         <form onSubmit={handleDeliveryUpload} className="flex flex-col sm:flex-row items-center gap-3">

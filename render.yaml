@@ -1,0 +1,49 @@
+services:
+  # Backend Web Service (FastAPI + Gunicorn)
+  - type: web
+    name: scholardesk-api
+    runtime: python
+    region: oregon
+    plan: free
+    buildCommand: "cd backend && pip install -r requirements.txt"
+    startCommand: "cd backend && gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:$PORT"
+    envVars:
+      - key: PROJECT_NAME
+        value: "ScholarDesk"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: "HS256"
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "1440"
+      - key: DATABASE_URL
+        value: "sqlite:///./scholardesk.db"
+      - key: STORAGE_TYPE
+        value: "local"
+      - key: UPLOAD_DIR
+        value: "./uploads"
+      - key: ADMIN_EMAIL
+        value: "admin@scholardesk.com"
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: ADMIN_NAME
+        value: "ScholarDesk Admin"
+
+  # Frontend Static Site (React Vite)
+  - type: web
+    name: scholardesk-client
+    runtime: static
+    region: oregon
+    plan: free
+    buildCommand: "cd frontend && npm install && npm run build"
+    staticPublishPath: "./frontend/dist"
+    routes:
+      - type: rewrite
+        source: "/*"
+        destination: "/index.html"
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: scholardesk-api
+          property: host

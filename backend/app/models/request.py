@@ -14,6 +14,7 @@ class RequestStatus(str, enum.Enum):
     ACCEPTED = "accepted"
     REJECTED = "rejected"
     PRICE_SET = "price_set"
+    PAYMENT_VERIFICATION_PENDING = "payment_verification_pending"
     PAID = "paid"
     IN_PROGRESS = "in_progress"
     DELIVERED = "delivered"
