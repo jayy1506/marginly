@@ -18,7 +18,7 @@ export const Privacy = () => {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-slate-900">2. Information We Collect</h2>
         <ul className="list-disc list-inside space-y-1 pl-2">
-          <li><strong>Identity Data:</strong> Name, email address, and Firebase UID.</li>
+          <li><strong>Identity Data:</strong> Name, email address, and account identifier.</li>
           <li><strong>Manuscript Data:</strong> Document files (.pdf, .docx, .xlsx, .csv), research discipline, journal requirements.</li>
           <li><strong>Financial & Transaction Data:</strong> 12-digit UPI UTR reference number, amount paid, and optional transaction screenshots. We do NOT collect or store credit card numbers or bank passwords.</li>
         </ul>

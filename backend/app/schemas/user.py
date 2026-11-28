@@ -25,3 +25,18 @@ class TokenPayload(BaseModel):
 
 class FirebaseLoginRequest(BaseModel):
     id_token: str
+
+class UserLoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserRegisterRequest(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+class GoogleAuthRequest(BaseModel):
+    id_token: str

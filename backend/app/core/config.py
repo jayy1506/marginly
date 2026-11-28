@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 
     # Firebase Authentication & Admin SDK
     FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "scholardesk-ab418")
+    FIREBASE_API_KEY: str = os.getenv("FIREBASE_API_KEY", "AIzaSyDRF_Y1UIal6m5rNuQs68XCzkNGkZr9fGU")
     FIREBASE_STORAGE_BUCKET: str = os.getenv("FIREBASE_STORAGE_BUCKET", "scholardesk-ab418.firebasestorage.app")
     FIREBASE_SERVICE_ACCOUNT_JSON: Optional[str] = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", None)
 

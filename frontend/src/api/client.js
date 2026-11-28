@@ -19,7 +19,7 @@ const api = axios.create({
   },
 });
 
-// Interceptor to attach Firebase ID token
+// Interceptor to attach Authorization Bearer session token
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('marginly_token') || localStorage.getItem('scholardesk_token');

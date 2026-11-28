@@ -27,6 +27,8 @@ services:
         value: "support@marginly.com"
       - key: FIREBASE_PROJECT_ID
         value: "scholardesk-ab418"
+      - key: FIREBASE_API_KEY
+        value: "AIzaSyDRF_Y1UIal6m5rNuQs68XCzkNGkZr9fGU"
       - key: FIREBASE_STORAGE_BUCKET
         value: "scholardesk-ab418.firebasestorage.app"
       - key: DEFAULT_UPI_ID
@@ -54,20 +56,6 @@ services:
           type: web
           name: marginly-api
           property: host
-      - key: VITE_FIREBASE_API_KEY
-        value: "AIzaSyDRF_Y1UIal6m5rNuQs68XCzkNGkZr9fGU"
-      - key: VITE_FIREBASE_AUTH_DOMAIN
-        value: "scholardesk-ab418.firebaseapp.com"
-      - key: VITE_FIREBASE_PROJECT_ID
-        value: "scholardesk-ab418"
-      - key: VITE_FIREBASE_STORAGE_BUCKET
-        value: "scholardesk-ab418.firebasestorage.app"
-      - key: VITE_FIREBASE_MESSAGING_SENDER_ID
-        value: "54053819825"
-      - key: VITE_FIREBASE_APP_ID
-        value: "1:54053819825:web:44fa5972fe282066555990"
-      - key: VITE_FIREBASE_MEASUREMENT_ID
-        value: "G-FKVLK0XQK4"
 
 # 3. Render Managed PostgreSQL Database
 databases:

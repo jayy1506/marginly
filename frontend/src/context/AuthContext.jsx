@@ -1,142 +1,94 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { 
-  auth, 
-  googleProvider, 
-  signInWithPopup, 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signOut,
-  sendPasswordResetEmail,
-  sendEmailVerification,
-  updateProfile
-} from '../firebase/config';
-import { onAuthStateChanged } from 'firebase/auth';
 import { authApi } from '../api/auth';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [firebaseUser, setFirebaseUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const syncBackendUser = async (fbUser) => {
-    try {
-      const idToken = await fbUser.getIdToken();
-      localStorage.setItem('marginly_token', idToken);
-      const profile = await authApi.getMe();
-      setUser({
-        ...profile,
-        emailVerified: fbUser.emailVerified,
-      });
-      return profile;
-    } catch (err) {
-      console.error("Backend auth synchronization failed:", err);
-      // Fallback local profile if backend is initializing
-      setUser({
-        id: 0,
-        firebase_uid: fbUser.uid,
-        name: fbUser.displayName || fbUser.email.split('@')[0],
-        email: fbUser.email,
-        role: 'user',
-        emailVerified: fbUser.emailVerified,
-      });
-    }
-  };
-
+  // Initialize session from stored token
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      setFirebaseUser(fbUser);
-      if (fbUser) {
-        await syncBackendUser(fbUser);
-      } else {
-        localStorage.removeItem('marginly_token');
-        setUser(null);
+    const initializeAuth = async () => {
+      const token = localStorage.getItem('marginly_token') || localStorage.getItem('scholardesk_token');
+      if (token) {
+        try {
+          const profile = await authApi.getMe();
+          setUser(profile);
+        } catch (err) {
+          console.warn("Session expired or invalid, clearing credentials:", err);
+          localStorage.removeItem('marginly_token');
+          localStorage.removeItem('scholardesk_token');
+          setUser(null);
+        }
       }
       setLoading(false);
-    });
+    };
 
-    return () => unsubscribe();
+    initializeAuth();
   }, []);
 
   const login = async (email, password) => {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    const idToken = await cred.user.getIdToken();
-    localStorage.setItem('marginly_token', idToken);
-    return await syncBackendUser(cred.user);
+    const res = await authApi.login(email, password);
+    if (res.access_token) {
+      localStorage.setItem('marginly_token', res.access_token);
+    }
+    setUser(res.user);
+    return res.user;
   };
 
   const register = async (name, email, password) => {
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (name) {
-      try {
-        await updateProfile(cred.user, { displayName: name });
-      } catch (e) {
-        console.warn("Could not update Firebase displayName:", e);
-      }
+    const res = await authApi.register(name, email, password);
+    if (res.access_token) {
+      localStorage.setItem('marginly_token', res.access_token);
     }
-    // Send email verification link
-    try {
-      await sendEmailVerification(cred.user);
-    } catch (e) {
-      console.warn("Could not dispatch verification email:", e);
-    }
-    const idToken = await cred.user.getIdToken();
-    localStorage.setItem('marginly_token', idToken);
-    return await syncBackendUser(cred.user);
-  };
-
-  const loginWithGoogle = async () => {
-    const cred = await signInWithPopup(auth, googleProvider);
-    const idToken = await cred.user.getIdToken();
-    localStorage.setItem('marginly_token', idToken);
-    return await syncBackendUser(cred.user);
-  };
-
-  const logout = async () => {
-    await signOut(auth);
-    localStorage.removeItem('marginly_token');
-    setUser(null);
-    setFirebaseUser(null);
+    setUser(res.user);
+    return res.user;
   };
 
   const resetPassword = async (email) => {
-    return await sendPasswordResetEmail(auth, email);
+    return await authApi.forgotPassword(email);
   };
 
   const resendVerification = async () => {
-    if (auth.currentUser) {
-      return await sendEmailVerification(auth.currentUser);
-    }
-    throw new Error("No active user session found");
+    return await authApi.resendVerification();
+  };
+
+  const logout = async () => {
+    localStorage.removeItem('marginly_token');
+    localStorage.removeItem('scholardesk_token');
+    setUser(null);
   };
 
   const refreshUser = async () => {
-    if (auth.currentUser) {
-      await auth.currentUser.reload();
-      return await syncBackendUser(auth.currentUser);
+    try {
+      const profile = await authApi.getMe();
+      setUser(profile);
+      return profile;
+    } catch (e) {
+      console.warn("Could not refresh user profile:", e);
     }
   };
 
-  const isAdmin = user?.role === 'admin';
-  const isEmailVerified = Boolean(user?.emailVerified || firebaseUser?.emailVerified);
+  const isAdmin = Boolean(user && user.role === 'admin');
+  const isEmailVerified = Boolean(user && user.email_verified);
+
+  const value = {
+    user,
+    loading,
+    isAdmin,
+    isEmailVerified,
+    login,
+    register,
+    resetPassword,
+    resendVerification,
+    logout,
+    refreshUser,
+  };
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      firebaseUser,
-      loading,
-      isAdmin,
-      isEmailVerified,
-      login,
-      register,
-      loginWithGoogle,
-      logout,
-      resetPassword,
-      resendVerification,
-      refreshUser
-    }}>
-      {children}
+    <AuthContext.Provider value={value}>
+      {!loading && children}
     </AuthContext.Provider>
   );
 };

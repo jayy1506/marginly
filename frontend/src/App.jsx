@@ -1,7 +1,6 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
-import { getFirebaseAnalytics } from './firebase/config';
 import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Home } from './pages/Home';
@@ -19,10 +18,6 @@ import { AcademicIntegrity } from './pages/AcademicIntegrity';
 import { Contact } from './pages/Contact';
 
 export function App() {
-  useEffect(() => {
-    getFirebaseAnalytics();
-  }, []);
-
   return (
     <AuthProvider>
       <Router>

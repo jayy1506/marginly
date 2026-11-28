@@ -8,7 +8,7 @@ Marginly is a secure, full-stack academic manuscript editing, journal formatting
 
 - **Frontend:** React 18 (Vite), React Router v6, Tailwind CSS, React Hook Form, Zod.
 - **Backend:** FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, Gunicorn/Uvicorn, PyPDF & ReportLab.
-- **Identity & Authentication:** Firebase Authentication (Email/Password & Google OAuth). Token verification server-side on every request using Firebase Admin SDK.
+- **Identity & Authentication:** 100% Backend-Proxied Authentication. The frontend makes standard JSON API calls to the FastAPI backend (`/api/v1/auth/*`), and the backend interacts with Firebase Identity Toolkit / Admin SDK. Zero Firebase SDK or API keys are exposed in the client bundle.
 - **Database:** Render PostgreSQL (Production) / SQLite (Local Dev).
 - **Files & Security:** Server-gated storage. Server-generated watermarked first-page PDF preview before payment; unlocked 5-minute cryptographically signed download URLs after payment confirmation.
 - **Payments:** Manual zero-commission UPI QR workflow with 12-digit unique UTR verification.
@@ -47,6 +47,7 @@ Marginly is a secure, full-stack academic manuscript editing, journal formatting
 | `ADMIN_EMAIL` | Sole administrator email | `jthakre62@gmail.com` |
 | `SUPPORT_EMAIL` | Public support contact | `support@marginly.com` |
 | `FIREBASE_PROJECT_ID` | Firebase Project ID | `scholardesk-ab418` |
+| `FIREBASE_API_KEY` | Firebase API Key (Backend only, never exposed to client) | `AIzaSy...` |
 | `FIREBASE_STORAGE_BUCKET` | Firebase Storage Bucket | `scholardesk-ab418.firebasestorage.app` |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase Admin SDK service account | Raw JSON string or file path |
 | `DEFAULT_UPI_ID` | Receiving UPI ID | `marginly@upi` |
@@ -54,16 +55,12 @@ Marginly is a secure, full-stack academic manuscript editing, journal formatting
 
 ### Frontend (`frontend/.env` or Render Static Site)
 
-| Variable | Description |
-| :--- | :--- |
-| `VITE_API_URL` | URL to backend API (e.g. `https://marginly-api.onrender.com/api/v1`) |
-| `VITE_FIREBASE_API_KEY` | Firebase Web API Key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth Domain |
-| `VITE_FIREBASE_PROJECT_ID` | Firebase Project ID |
-| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage Bucket |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Sender ID |
-| `VITE_FIREBASE_APP_ID` | Firebase App ID |
-| `VITE_FIREBASE_MEASUREMENT_ID` | Google Analytics Measurement ID |
+| Variable | Description | Example |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | URL to backend API | `https://marginly-api.onrender.com/api/v1` |
+
+> [!NOTE]
+> All authentication and Firebase API communications are handled exclusively on the backend. No Firebase API keys, secrets, or Firebase client SDKs exist in the frontend static bundle.
 
 ---
 
