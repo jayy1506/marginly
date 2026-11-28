@@ -30,6 +30,8 @@ services:
         value: "Jay@1523"
       - key: ADMIN_NAME
         value: "ScholarDesk Admin"
+      - key: FIREBASE_PROJECT_ID
+        value: "scholardesk-ab418"
 
   # 2. Frontend Static Site (React Vite)
   - type: web

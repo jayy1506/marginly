@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { getFirebaseAnalytics } from './firebase/config';
 import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Home } from './pages/Home';
@@ -13,6 +14,10 @@ import { AdminDashboard } from './pages/AdminDashboard';
 import { AdminRequestDetail } from './pages/AdminRequestDetail';
 
 export function App() {
+  useEffect(() => {
+    getFirebaseAnalytics();
+  }, []);
+
   return (
     <AuthProvider>
       <Router>

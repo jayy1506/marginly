@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     ADMIN_PASSWORD: str = "Jay@1523"
     ADMIN_NAME: str = "ScholarDesk Admin"
 
+    # Firebase Authentication
+    FIREBASE_PROJECT_ID: str = "scholardesk-ab418"
+
     # File Storage
     STORAGE_TYPE: str = "local"
     UPLOAD_DIR: str = os.path.join(BASE_DIR, "uploads")
