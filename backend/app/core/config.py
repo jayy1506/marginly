@@ -16,8 +16,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = f"sqlite:///{os.path.join(BASE_DIR, 'scholardesk.db')}"
 
     # Default Admin Seed
-    ADMIN_EMAIL: str = "admin@scholardesk.com"
-    ADMIN_PASSWORD: str = "AdminSecurePass123!"
+    ADMIN_EMAIL: str = "jthakre62@gmail.com"
+    ADMIN_PASSWORD: str = "Jay@1523"
     ADMIN_NAME: str = "ScholarDesk Admin"
 
     # File Storage

@@ -25,9 +25,9 @@ services:
       - key: UPLOAD_DIR
         value: "./uploads"
       - key: ADMIN_EMAIL
-        value: "admin@scholardesk.com"
+        value: "jthakre62@gmail.com"
       - key: ADMIN_PASSWORD
-        generateValue: true
+        value: "Jay@1523"
       - key: ADMIN_NAME
         value: "ScholarDesk Admin"
 

@@ -23,6 +23,11 @@ def seed_admin_user():
             db.add(admin_user)
             db.commit()
             print(f"[ScholarDesk] Initialized anonymous Admin account: {settings.ADMIN_EMAIL}")
+        else:
+            admin.password_hash = get_password_hash(settings.ADMIN_PASSWORD)
+            admin.role = UserRole.ADMIN
+            db.commit()
+            print(f"[ScholarDesk] Verified and synchronized Admin account: {settings.ADMIN_EMAIL}")
     except Exception as e:
         db.rollback()
         print(f"[ScholarDesk] Failed to seed admin user: {e}")
