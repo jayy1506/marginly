@@ -5,21 +5,25 @@ from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 class FileKind(str, enum.Enum):
-    DRAFT = "draft"
-    PHOTO = "photo"
-    RESULT = "result"
-    DELIVERY = "delivery"
-    OTHER = "other"
+    MANUSCRIPT = "manuscript"
+    FORMATTING_GUIDELINES = "formatting_guidelines"
+    PAYMENT_SCREENSHOT = "payment_screenshot"
+    DELIVERABLE_PDF = "deliverable_pdf"
+    DELIVERABLE_DOCX = "deliverable_docx"
+    PREVIEW_WATERMARKED_PDF = "preview_watermarked_pdf"
 
 class File(Base):
     __tablename__ = "files"
 
     id = Column(Integer, primary_key=True, index=True)
-    request_id = Column(Integer, ForeignKey("requests.id", ondelete="CASCADE"), nullable=False)
-    file_url = Column(String(500), nullable=False)
-    original_filename = Column(String(255), nullable=False)
-    kind = Column(SQLEnum(FileKind), nullable=False)
-    size_bytes = Column(Integer, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    request_id = Column(Integer, ForeignKey("requests.id", ondelete="CASCADE"), nullable=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    filename = Column(String(255), nullable=False)
+    stored_path = Column(String(500), nullable=False)
+    file_kind = Column(SQLEnum(FileKind), nullable=False, index=True)
+    mime_type = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     request = relationship("Request", back_populates="files")
+    user = relationship("User", back_populates="files")

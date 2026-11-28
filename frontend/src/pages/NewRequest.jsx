@@ -1,387 +1,616 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { requestsApi } from '../api/requests';
-import { FileText, GraduationCap, BarChart2, ShieldCheck, AlertCircle, UploadCloud, Info } from 'lucide-react';
+import { 
+  articleSchema, 
+  journalPaperSchema, 
+  thesisSchema, 
+  projectSchema 
+} from '../schemas/requests';
+import { 
+  FileText, 
+  BookOpen, 
+  GraduationCap, 
+  BarChart2, 
+  Upload, 
+  CheckCircle2, 
+  AlertCircle, 
+  Clock, 
+  ShieldCheck,
+  Send
+} from 'lucide-react';
 
 export const NewRequest = () => {
-  const { user } = useAuth();
+  const { user, isEmailVerified, resendVerification, refreshUser } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const defaultType = searchParams.get('type') || 'article';
-
-  const [serviceType, setServiceType] = useState(defaultType);
-  const [submitting, setSubmitting] = useState(false);
+  const [track, setTrack] = useState('article');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileError, setFileError] = useState('');
   const [serverError, setServerError] = useState('');
-  const [filesToUpload, setFilesToUpload] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
 
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  // Active Zod schema based on track
+  const activeSchema = {
+    article: articleSchema,
+    journal_paper: journalPaperSchema,
+    thesis: thesisSchema,
+    project: projectSchema,
+  }[track];
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+    reset,
+  } = useForm({
+    resolver: zodResolver(activeSchema),
     defaultValues: {
-      contact_email: user?.email || '',
-      service_type: defaultType,
-    }
+      original_work_confirmed: false,
+      deadline: '',
+      notes: '',
+    },
   });
 
-  const handleFileChange = (e) => {
-    if (e.target.files) {
-      const selected = Array.from(e.target.files);
-      setFilesToUpload((prev) => [...prev, ...selected]);
-    }
+  const handleTrackChange = (newTrack) => {
+    setTrack(newTrack);
+    reset({ original_work_confirmed: false, deadline: '', notes: '' });
+    setSelectedFile(null);
+    setFileError('');
+    setServerError('');
   };
 
-  const removeFile = (index) => {
-    setFilesToUpload((prev) => prev.filter((_, i) => i !== index));
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 20 * 1024 * 1024) {
+      setFileError('File exceeds 20 MB limit.');
+      setSelectedFile(null);
+      return;
+    }
+
+    const allowed = ['pdf', 'docx', 'xlsx', 'csv', 'png', 'jpg', 'jpeg'];
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!allowed.includes(ext)) {
+      setFileError(`Unsupported format .${ext}. Allowed: PDF, DOCX, XLSX, CSV, PNG, JPG.`);
+      setSelectedFile(null);
+      return;
+    }
+
+    setFileError('');
+    setSelectedFile(file);
   };
 
   const onSubmit = async (data) => {
     setServerError('');
-    setSubmitting(true);
+    if (!selectedFile) {
+      setFileError('Please attach your research manuscript file.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      const payload = {
-        service_type: serviceType,
-        title: data.title,
-        co_authors: data.co_authors || null,
-        contact_email: data.contact_email,
-        research_area: data.research_area,
-        details: data.details,
-        is_own_work_confirmed: data.is_own_work_confirmed,
-      };
-
-      if (serviceType === 'thesis' || serviceType === 'project') {
-        payload.university = data.university;
-        payload.page_count = parseInt(data.page_count, 10);
-        payload.deadline = data.deadline || null;
-        payload.requirements = data.requirements || null;
+      let createdRequest = null;
+      if (track === 'article') {
+        createdRequest = await requestsApi.submitArticle(data);
+      } else if (track === 'journal_paper') {
+        createdRequest = await requestsApi.submitJournal(data);
+      } else if (track === 'thesis') {
+        createdRequest = await requestsApi.submitThesis(data);
+      } else if (track === 'project') {
+        createdRequest = await requestsApi.submitProject(data);
       }
 
-      // 1. Create Request
-      const createdRequest = await requestsApi.createRequest(payload);
-
-      // 2. Upload any selected initial files
-      if (filesToUpload.length > 0) {
-        for (const file of filesToUpload) {
-          try {
-            await requestsApi.uploadFile(createdRequest.id, file, 'draft');
-          } catch (uploadErr) {
-            console.error('File upload warning:', uploadErr);
-          }
-        }
-      }
+      // Upload manuscript file
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('kind', 'manuscript');
+      await requestsApi.uploadFiles(createdRequest.id, formData);
 
       navigate(`/requests/${createdRequest.id}`);
     } catch (err) {
-      setServerError(
-        err.response?.data?.detail?.[0]?.msg ||
-        err.response?.data?.detail ||
-        'Failed to submit request. Please check required fields.'
-      );
+      setServerError(err.response?.data?.detail || err.message || 'Failed to submit manuscript request.');
     } finally {
-      setSubmitting(false);
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    try {
+      await resendVerification();
+      setVerificationSent(true);
+    } catch (err) {
+      setServerError("Could not dispatch verification email. Please try again later.");
     }
   };
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10 sm:px-6">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Submit Research Manuscript</h1>
-        <p className="text-slate-600 mt-2 text-sm">
-          Select your submission track and provide your manuscript specifications for peer editorial review.
+      {/* Header */}
+      <div className="mb-8 text-center sm:text-left">
+        <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold mb-3">
+          <ShieldCheck className="w-4 h-4 text-brand-600" />
+          <span>Double-Blind Confidential Editorial Intake</span>
+        </div>
+        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Submit Manuscript for Review</h1>
+        <p className="text-sm text-slate-500 mt-1 max-w-2xl">
+          Professional academic editing, journal formatting, and statistical review. Select your manuscript track below.
         </p>
       </div>
 
+      {/* Email Verification Banner */}
+      {!isEmailVerified && (
+        <div className="mb-8 p-4 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-start space-x-3">
+            <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">Email Verification Required</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                Please verify your email address (<strong>{user?.email}</strong>) before submitting a manuscript.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={handleResendVerification}
+              disabled={verificationSent}
+              className="text-xs font-semibold px-3 py-1.5 bg-amber-200 hover:bg-amber-300 text-amber-900 rounded-lg transition"
+            >
+              {verificationSent ? "Email Sent ✓" : "Resend Email"}
+            </button>
+            <button
+              onClick={refreshUser}
+              className="text-xs font-semibold px-3 py-1.5 bg-white border border-amber-300 text-amber-800 rounded-lg hover:bg-amber-50 transition"
+            >
+              I Verified, Refresh
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Track Selector Tabs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+        {[
+          { key: 'article', label: 'Article Editing', price: '₹1,000 fixed', icon: FileText, color: 'text-blue-600' },
+          { key: 'journal_paper', label: 'Journal Paper', price: '₹3,000 fixed', icon: BookOpen, color: 'text-indigo-600' },
+          { key: 'thesis', label: 'Thesis Review', price: 'Quote after review', icon: GraduationCap, color: 'text-purple-600' },
+          { key: 'project', label: 'Project Report', price: 'Quote after review', icon: BarChart2, color: 'text-emerald-600' },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = track === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => handleTrackChange(item.key)}
+              className={`p-4 rounded-xl border text-left transition relative ${
+                active 
+                  ? 'border-brand-600 bg-brand-50/50 shadow-sm ring-1 ring-brand-600' 
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <Icon className={`w-6 h-6 mb-2 ${item.color}`} />
+              <p className="text-sm font-bold text-slate-900">{item.label}</p>
+              <p className="text-xs font-semibold text-brand-700 mt-0.5">{item.price}</p>
+            </button>
+          );
+        })}
+      </div>
+
       {serverError && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-start space-x-2.5">
-          <AlertCircle className="w-5 h-5 flex-shrink-0 text-red-500 mt-0.5" />
+        <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-center space-x-2">
+          <AlertCircle className="w-5 h-5 flex-shrink-0 text-red-500" />
           <span>{serverError}</span>
         </div>
       )}
 
-      {/* 1. Service Type Selector */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8">
-        <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
-          Step 1: Choose Review Track
-        </label>
-        <div className="grid sm:grid-cols-3 gap-4">
-          <button
-            type="button"
-            onClick={() => setServiceType('article')}
-            className={`p-4 rounded-xl border text-left flex flex-col justify-between transition-all ${
-              serviceType === 'article'
-                ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-500/20 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            <div>
-              <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center mb-3">
-                <FileText className="w-5 h-5" />
-              </div>
-              <h4 className="font-bold text-slate-900 text-sm">Research Article</h4>
-              <p className="text-xs text-slate-500 mt-1">Journal & conference paper proofing</p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-slate-200/60">
-              <span className="text-[11px] font-semibold text-brand-700 uppercase">Fixed Review Fee</span>
-              <p className="text-lg font-black text-slate-900">₹1,000</p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setServiceType('thesis')}
-            className={`p-4 rounded-xl border text-left flex flex-col justify-between transition-all ${
-              serviceType === 'thesis'
-                ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-500/20 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            <div>
-              <div className="w-9 h-9 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center mb-3">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <h4 className="font-bold text-slate-900 text-sm">Thesis / Dissertation</h4>
-              <p className="text-xs text-slate-500 mt-1">Multi-chapter structural review</p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-slate-200/60">
-              <span className="text-[11px] font-semibold text-purple-700 uppercase">Custom Fee</span>
-              <p className="text-sm font-bold text-slate-800">Set after review</p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setServiceType('project')}
-            className={`p-4 rounded-xl border text-left flex flex-col justify-between transition-all ${
-              serviceType === 'project'
-                ? 'border-brand-600 bg-brand-50/60 ring-2 ring-brand-500/20 shadow-sm'
-                : 'border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            <div>
-              <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center mb-3">
-                <BarChart2 className="w-5 h-5" />
-              </div>
-              <h4 className="font-bold text-slate-900 text-sm">Research Project</h4>
-              <p className="text-xs text-slate-500 mt-1">Data analysis & technical reports</p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-slate-200/60">
-              <span className="text-[11px] font-semibold text-emerald-700 uppercase">Custom Fee</span>
-              <p className="text-sm font-bold text-slate-800">Set after review</p>
-            </div>
-          </button>
+      {/* Dynamic Service Form */}
+      <form onSubmit={handleSubmit(onSubmit)} className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 mb-1">
+            {track === 'article' && '1. Research Article Details (₹1,000 Fixed Fee)'}
+            {track === 'journal_paper' && '1. Journal Manuscript Details (₹3,000 Fixed Fee)'}
+            {track === 'thesis' && '1. Master/PhD Thesis Details (Quote After Review)'}
+            {track === 'project' && '1. Project & Technical Report Details (Quote After Review)'}
+          </h2>
+          <p className="text-xs text-slate-500">Provide complete academic details for your editorial team</p>
         </div>
-      </div>
 
-      {/* 2. Submission Form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-5">
-          <h3 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100">
-            Step 2: Manuscript & Author Information
-          </h3>
+        {/* Common Field: Manuscript Title */}
+        <div>
+          <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
+            Manuscript / Paper Title *
+          </label>
+          <input
+            type="text"
+            {...register('title')}
+            placeholder="e.g. Robust Optimization Frameworks for Decentralized Microgrids"
+            className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+          />
+          {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title.message}</p>}
+        </div>
 
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-              Manuscript / Work Title *
-            </label>
-            <input
-              type="text"
-              {...register('title', { required: 'Title is required', minLength: { value: 3, message: 'Minimum 3 characters' } })}
-              placeholder="e.g., Deep Learning Strategies for Low-Latency Genomic Sequence Alignment"
-              className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
-            />
-            {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title.message}</p>}
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
+        {/* Track Specific Fields: Article */}
+        {track === 'article' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-                Primary Research Area *
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Word Count *
+              </label>
+              <input
+                type="number"
+                {...register('word_count')}
+                placeholder="e.g. 5500"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.word_count && <p className="text-xs text-red-500 mt-1">{errors.word_count.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Research Area / Discipline *
               </label>
               <input
                 type="text"
-                {...register('research_area', { required: 'Research area is required' })}
-                placeholder="e.g., Computational Biology, Macroeconomics"
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+                {...register('research_area')}
+                placeholder="e.g. Electrical Engineering / Renewable Energy"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               {errors.research_area && <p className="text-xs text-red-500 mt-1">{errors.research_area.message}</p>}
             </div>
-
             <div>
-              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-                Contact Email *
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Target Journal or Audience *
               </label>
               <input
-                type="email"
-                {...register('contact_email', { required: 'Contact email is required' })}
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+                type="text"
+                {...register('target_journal_or_audience')}
+                placeholder="e.g. IEEE Transactions on Smart Grid"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
-              {errors.contact_email && <p className="text-xs text-red-500 mt-1">{errors.contact_email.message}</p>}
+              {errors.target_journal_or_audience && <p className="text-xs text-red-500 mt-1">{errors.target_journal_or_audience.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Citation Style *
+              </label>
+              <select
+                {...register('citation_style')}
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                <option value="">Select Citation Style</option>
+                <option value="IEEE">IEEE</option>
+                <option value="APA 7th">APA 7th</option>
+                <option value="Harvard">Harvard</option>
+                <option value="Chicago">Chicago</option>
+                <option value="MLA 9th">MLA 9th</option>
+                <option value="Vancouver">Vancouver</option>
+              </select>
+              {errors.citation_style && <p className="text-xs text-red-500 mt-1">{errors.citation_style.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Scope of Help Required *
+              </label>
+              <input
+                type="text"
+                {...register('help_needed')}
+                placeholder="e.g. Comprehensive grammar editing, figure cross-referencing, and abstract polishing"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.help_needed && <p className="text-xs text-red-500 mt-1">{errors.help_needed.message}</p>}
             </div>
           </div>
+        )}
 
+        {/* Track Specific Fields: Journal Paper */}
+        {track === 'journal_paper' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Academic Discipline *
+              </label>
+              <input
+                type="text"
+                {...register('field')}
+                placeholder="e.g. Biomedical Sciences / Molecular Biology"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.field && <p className="text-xs text-red-500 mt-1">{errors.field.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Target Journal & Formatting Template *
+              </label>
+              <input
+                type="text"
+                {...register('target_journal_and_template')}
+                placeholder="e.g. Nature Communications / Standard 2-column LaTeX"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.target_journal_and_template && <p className="text-xs text-red-500 mt-1">{errors.target_journal_and_template.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Co-Authors (Optional)
+              </label>
+              <input
+                type="text"
+                {...register('co_authors')}
+                placeholder="e.g. Dr. Jane Smith, Prof. Alan Turing"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Citation Style *
+              </label>
+              <select
+                {...register('citation_style')}
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                <option value="">Select Citation Style</option>
+                <option value="APA 7th">APA 7th</option>
+                <option value="IEEE">IEEE</option>
+                <option value="Springer Nature">Springer Nature</option>
+                <option value="Elsevier Standard">Elsevier Standard</option>
+                <option value="Chicago Author-Date">Chicago Author-Date</option>
+              </select>
+              {errors.citation_style && <p className="text-xs text-red-500 mt-1">{errors.citation_style.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Manuscript Abstract *
+              </label>
+              <textarea
+                rows={3}
+                {...register('abstract')}
+                placeholder="Paste the abstract of your paper..."
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.abstract && <p className="text-xs text-red-500 mt-1">{errors.abstract.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Methodology Summary *
+              </label>
+              <textarea
+                rows={2}
+                {...register('methodology_summary')}
+                placeholder="Briefly describe key experimental/theoretical methodology..."
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.methodology_summary && <p className="text-xs text-red-500 mt-1">{errors.methodology_summary.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Required Editorial Services *
+              </label>
+              <input
+                type="text"
+                {...register('services_needed')}
+                placeholder="e.g. Statistical consistency check, reference verification, and journal compliance"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.services_needed && <p className="text-xs text-red-500 mt-1">{errors.services_needed.message}</p>}
+            </div>
+          </div>
+        )}
+
+        {/* Track Specific Fields: Thesis */}
+        {track === 'thesis' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Degree & University *
+              </label>
+              <input
+                type="text"
+                {...register('degree_and_university')}
+                placeholder="e.g. Ph.D. in Computer Science, IIT Bombay"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.degree_and_university && <p className="text-xs text-red-500 mt-1">{errors.degree_and_university.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Academic Department *
+              </label>
+              <input
+                type="text"
+                {...register('department')}
+                placeholder="e.g. Department of Mechanical Engineering"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.department && <p className="text-xs text-red-500 mt-1">{errors.department.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Research Supervisor Name *
+              </label>
+              <input
+                type="text"
+                {...register('supervisor')}
+                placeholder="e.g. Prof. Rajiv Sharma"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.supervisor && <p className="text-xs text-red-500 mt-1">{errors.supervisor.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Total Page Count *
+              </label>
+              <input
+                type="number"
+                {...register('page_count')}
+                placeholder="e.g. 185"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.page_count && <p className="text-xs text-red-500 mt-1">{errors.page_count.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Chapters Needing Review *
+              </label>
+              <input
+                type="text"
+                {...register('chapters_needing_help')}
+                placeholder="e.g. Chapter 3 (Methodology), Chapter 4 (Results & Discussion)"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.chapters_needing_help && <p className="text-xs text-red-500 mt-1">{errors.chapters_needing_help.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Services Required *
+              </label>
+              <input
+                type="text"
+                {...register('services_needed')}
+                placeholder="e.g. Thesis formatting per university manual, bibliography alignment, grammar audit"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.services_needed && <p className="text-xs text-red-500 mt-1">{errors.services_needed.message}</p>}
+            </div>
+          </div>
+        )}
+
+        {/* Track Specific Fields: Project */}
+        {track === 'project' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Project Domain / Topic *
+              </label>
+              <input
+                type="text"
+                {...register('domain')}
+                placeholder="e.g. Machine Learning & Predictive Healthcare"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.domain && <p className="text-xs text-red-500 mt-1">{errors.domain.message}</p>}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Technologies / Tools Used *
+              </label>
+              <input
+                type="text"
+                {...register('tech_used')}
+                placeholder="e.g. PyTorch, FastAPI, Docker, PostgreSQL"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.tech_used && <p className="text-xs text-red-500 mt-1">{errors.tech_used.message}</p>}
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Services Needed *
+              </label>
+              <input
+                type="text"
+                {...register('services_needed')}
+                placeholder="e.g. Technical report structuring, executive summary drafting, results visualization review"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              {errors.services_needed && <p className="text-xs text-red-500 mt-1">{errors.services_needed.message}</p>}
+            </div>
+          </div>
+        )}
+
+        {/* Deadline & Notes */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-              Co-Authors (Optional)
+            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+              Target Deadline (Optional)
+            </label>
+            <input
+              type="date"
+              {...register('deadline')}
+              className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+              Additional Editorial Notes
             </label>
             <input
               type="text"
-              {...register('co_authors')}
-              placeholder="e.g., Prof. H. Zhang, Dr. M. Gomez"
-              className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+              {...register('notes')}
+              placeholder="Any specific reviewer comments or instructions..."
+              className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
-          </div>
-
-          {/* Dynamic Section for Thesis and Project */}
-          {(serviceType === 'thesis' || serviceType === 'project') && (
-            <div className="pt-4 border-t border-slate-100 bg-brand-50/40 -mx-6 -mb-5 p-6 rounded-b-2xl space-y-4">
-              <div className="flex items-center space-x-2 text-brand-800 text-xs font-bold uppercase tracking-wider">
-                <Info className="w-4 h-4 text-brand-600" />
-                <span>{serviceType === 'thesis' ? 'Thesis' : 'Project'} Specific Evaluation Metrics</span>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-                    University / Department / Organization *
-                  </label>
-                  <input
-                    type="text"
-                    {...register('university', {
-                      required: (serviceType === 'thesis' || serviceType === 'project') ? 'University/Institution is required' : false,
-                    })}
-                    placeholder="e.g., Oxford University, Department of Physics"
-                    className="w-full text-sm bg-white border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                  {errors.university && <p className="text-xs text-red-500 mt-1">{errors.university.message}</p>}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-                    Page Count *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    {...register('page_count', {
-                      required: (serviceType === 'thesis' || serviceType === 'project') ? 'Estimated page count is required' : false,
-                      valueAsNumber: true,
-                    })}
-                    placeholder="e.g., 120"
-                    className="w-full text-sm bg-white border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                  {errors.page_count && <p className="text-xs text-red-500 mt-1">{errors.page_count.message}</p>}
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-                    Target Submission Deadline
-                  </label>
-                  <input
-                    type="date"
-                    {...register('deadline')}
-                    className="w-full text-sm bg-white border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-                    Specific University Requirements / Style Guide
-                  </label>
-                  <input
-                    type="text"
-                    {...register('requirements')}
-                    placeholder="e.g., APA 7th Edition, Harvard reference format"
-                    className="w-full text-sm bg-white border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-              Manuscript Abstract & Review Instructions *
-            </label>
-            <textarea
-              rows="4"
-              {...register('details', { required: 'Please describe your work or paste the abstract' })}
-              placeholder="Provide the abstract of your work, specific chapters or sections you want emphasized, or target journal guidelines..."
-              className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
-            ></textarea>
-            {errors.details && <p className="text-xs text-red-500 mt-1">{errors.details.message}</p>}
-          </div>
-
-          {/* Initial File Upload Selection */}
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1.5">
-              Attach Draft Manuscript & Supporting Files (Optional now, can also add later)
-            </label>
-            <div className="border border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 hover:bg-slate-100 transition cursor-pointer relative">
-              <input
-                type="file"
-                multiple
-                onChange={handleFileChange}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              />
-              <div className="flex items-center space-x-3 text-slate-600">
-                <UploadCloud className="w-6 h-6 text-brand-600 flex-shrink-0" />
-                <div className="text-xs">
-                  <p className="font-semibold text-slate-800">Click to browse files (PDF, Word DOCX, ZIP)</p>
-                  <p className="text-slate-400">Attach initial draft chapters, raw data files, or charts</p>
-                </div>
-              </div>
-            </div>
-
-            {filesToUpload.length > 0 && (
-              <div className="mt-3 space-y-1.5">
-                {filesToUpload.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between bg-slate-100 px-3 py-1.5 rounded-lg text-xs">
-                    <span className="truncate max-w-xs font-medium text-slate-700">{f.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(i)}
-                      className="text-red-500 hover:text-red-700 font-bold ml-2"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
-        {/* 3. Mandatory Ethics Checkbox */}
-        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-6">
-          <div className="flex items-start space-x-3">
+        {/* File Upload Section */}
+        <div className="pt-2 border-t border-slate-100">
+          <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-2">
+            Upload Manuscript File (.pdf, .docx, .xlsx, .csv — max 20 MB) *
+          </label>
+          <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-brand-500 bg-slate-50/50 transition">
+            <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+            <input
+              type="file"
+              id="file-upload"
+              onChange={handleFileChange}
+              accept=".pdf,.docx,.xlsx,.csv,.png,.jpg,.jpeg"
+              className="hidden"
+            />
+            <label
+              htmlFor="file-upload"
+              className="cursor-pointer inline-flex items-center space-x-1.5 px-4 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition"
+            >
+              <span>Choose Document</span>
+            </label>
+            {selectedFile ? (
+              <p className="text-xs text-brand-600 font-semibold mt-2">
+                Selected: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)
+              </p>
+            ) : (
+              <p className="text-xs text-slate-500 mt-2">
+                PDF, Word document, or spreadsheet up to 20 MB
+              </p>
+            )}
+            {fileError && <p className="text-xs text-red-500 font-semibold mt-1">{fileError}</p>}
+          </div>
+        </div>
+
+        {/* Mandatory Academic Integrity Checkbox */}
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+          <label className="flex items-start space-x-3 cursor-pointer">
             <input
               type="checkbox"
-              id="is_own_work_confirmed"
-              {...register('is_own_work_confirmed', {
-                required: 'You must confirm that this is your own original research work.',
-              })}
-              className="mt-1 w-4 h-4 text-brand-600 rounded border-slate-300 focus:ring-brand-500"
+              {...register('original_work_confirmed')}
+              className="w-4 h-4 text-brand-600 rounded border-slate-300 focus:ring-brand-500 mt-0.5"
             />
-            <label htmlFor="is_own_work_confirmed" className="text-xs sm:text-sm text-slate-800 leading-relaxed">
-              <span className="font-bold text-slate-900 block mb-0.5">Academic Integrity & Authorship Declaration:</span>
-              I solemnly confirm that the submitted work is my own original research and writing. I understand that ScholarDesk provides editorial, formatting, and advisory feedback only, and does not author academic manuscripts on behalf of researchers.
-            </label>
-          </div>
-          {errors.is_own_work_confirmed && (
-            <p className="text-xs text-red-600 font-semibold mt-2 pl-7">{errors.is_own_work_confirmed.message}</p>
+            <span className="text-xs font-semibold text-slate-800 leading-relaxed">
+              I confirm this is my own original work and I will use Marginly's help only for editing, formatting, analysis and feedback. *
+            </span>
+          </label>
+          {errors.original_work_confirmed && (
+            <p className="text-xs text-red-600 font-semibold mt-2 ml-7">
+              {errors.original_work_confirmed.message}
+            </p>
           )}
         </div>
 
         {/* Submit Button */}
-        <div className="flex justify-end">
+        <div className="pt-2 flex items-center justify-between">
+          <div className="text-xs text-slate-500 flex items-center space-x-1.5">
+            <Clock className="w-4 h-4 text-slate-400" />
+            <span>Turnaround: Ready within ~24 hours after approval</span>
+          </div>
+
           <button
             type="submit"
-            disabled={submitting}
-            className="w-full sm:w-auto px-8 py-3.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold rounded-xl text-sm transition shadow-md flex items-center justify-center space-x-2"
+            disabled={loading || !isEmailVerified}
+            className="inline-flex items-center space-x-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md hover:shadow transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <ShieldCheck className="w-5 h-5" />
-            <span>{submitting ? 'Submitting for Review...' : 'Submit Manuscript for Review'}</span>
+            <Send className="w-4 h-4" />
+            <span>{loading ? 'Submitting Manuscript...' : 'Submit Manuscript'}</span>
           </button>
         </div>
       </form>

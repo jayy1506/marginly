@@ -9,6 +9,8 @@ __pycache__/
 backend/.env
 .env.local
 .env.*.local
+*firebase*.json
+*service-account*.json
 venv/
 env/
 ENV/
@@ -17,6 +19,7 @@ ENV/
 *.db
 backend/*.db
 backend/scholardesk.db
+backend/marginly.db
 
 # Uploads & User Media (Preserve .gitkeep and static QR asset)
 backend/uploads/*

@@ -1,31 +1,37 @@
+import re
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.models.payment import PaymentStatus
 
-class PaymentSubmitUTRIn(BaseModel):
-    request_id: int
-    utr_number: str = Field(..., min_length=6, max_length=50, description="12-digit UPI reference or UTR transaction number")
-    payment_method: str = "UPI_QR"
+UTR_REGEX = re.compile(r"^\d{12}$")
 
-class PaymentVerifyAdminIn(BaseModel):
-    admin_notes: Optional[str] = Field(None, max_length=500)
+class PaymentSubmitRequest(BaseModel):
+    utr: str = Field(..., description="12-digit UPI Transaction Reference (UTR)")
+    amount: int = Field(..., gt=0, description="Exact amount paid in INR")
 
-class PaymentRejectAdminIn(BaseModel):
-    rejection_reason: str = Field(..., min_length=3, max_length=500)
+    @field_validator("utr")
+    @classmethod
+    def validate_utr(cls, v: str) -> str:
+        v = v.strip()
+        if not UTR_REGEX.match(v):
+            raise ValueError("UTR must be exactly 12 numeric digits.")
+        return v
+
+class PaymentVerificationRequest(BaseModel):
+    action: str = Field(..., pattern="^(verify|reject)$")
+    rejection_reason: Optional[str] = None
 
 class PaymentOut(BaseModel):
     id: int
     request_id: int
-    amount: float
-    currency: str
-    payment_method: str
-    utr_number: Optional[str]
-    proof_file_url: Optional[str]
-    admin_notes: Optional[str]
+    utr: str
+    amount: int
+    screenshot_url: Optional[str] = None
     status: PaymentStatus
+    rejection_reason: Optional[str] = None
+    verified_at: Optional[datetime] = None
     created_at: datetime
-    verified_at: Optional[datetime]
 
     class Config:
         from_attributes = True

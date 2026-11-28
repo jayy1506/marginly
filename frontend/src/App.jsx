@@ -7,11 +7,16 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { Home } from './pages/Home';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
+import { ForgotPassword } from './pages/ForgotPassword';
 import { UserDashboard } from './pages/UserDashboard';
 import { NewRequest } from './pages/NewRequest';
 import { RequestDetail } from './pages/RequestDetail';
 import { AdminDashboard } from './pages/AdminDashboard';
-import { AdminRequestDetail } from './pages/AdminRequestDetail';
+import { Terms } from './pages/Terms';
+import { Privacy } from './pages/Privacy';
+import { Refund } from './pages/Refund';
+import { AcademicIntegrity } from './pages/AcademicIntegrity';
+import { Contact } from './pages/Contact';
 
 export function App() {
   useEffect(() => {
@@ -21,16 +26,22 @@ export function App() {
   return (
     <AuthProvider>
       <Router>
-        <div className="min-h-screen flex flex-col bg-slate-50">
+        <div className="min-h-screen flex flex-col bg-slate-50 font-sans text-slate-900 antialiased">
           <Navbar />
           <main className="flex-1">
             <Routes>
-              {/* Public Routes */}
+              {/* Public Marketing & Information Routes */}
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/terms" element={<Terms />} />
+              <Route path="/privacy" element={<Privacy />} />
+              <Route path="/refund" element={<Refund />} />
+              <Route path="/academic-integrity" element={<AcademicIntegrity />} />
+              <Route path="/contact" element={<Contact />} />
 
-              {/* User Protected Routes */}
+              {/* Author / Researcher Protected Routes */}
               <Route
                 path="/dashboard"
                 element={
@@ -56,7 +67,7 @@ export function App() {
                 }
               />
 
-              {/* Admin Protected Routes */}
+              {/* Admin Protected Operations Center */}
               <Route
                 path="/admin"
                 element={
@@ -66,22 +77,18 @@ export function App() {
                 }
               />
               <Route
-                path="/admin/requests/:id"
+                path="/admin/*"
                 element={
                   <ProtectedRoute requiredRole="admin">
-                    <AdminRequestDetail />
+                    <AdminDashboard />
                   </ProtectedRoute>
                 }
               />
 
-              {/* Fallback */}
+              {/* Catch-all redirect */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
-          
-          <footer className="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
-            <p>&copy; {new Date().getFullYear()} ScholarDesk. Confidential Academic & Editorial Support Platform.</p>
-          </footer>
         </div>
       </Router>
     </AuthProvider>

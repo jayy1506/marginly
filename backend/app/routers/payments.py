@@ -1,184 +1,174 @@
+import os
 from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File as FastAPIFile, Form
 from sqlalchemy.orm import Session
-from app.core.deps import get_db, get_current_user, require_admin
-from app.core.sanitizer import sanitize_text
+
+from app.core.config import settings
+from app.core.deps import get_db, get_current_user
 from app.models.user import User, UserRole
 from app.models.request import Request, RequestStatus
 from app.models.payment import Payment, PaymentStatus
-from app.schemas.payment import PaymentSubmitUTRIn, PaymentVerifyAdminIn, PaymentRejectAdminIn, PaymentOut
+from app.models.file import File as FileModel, FileKind
+from app.models.audit import AuditLog
+from app.models.setting import SystemSetting
+from app.schemas.payment import PaymentOut, PaymentSubmitRequest
 from app.services.storage import storage_service
-from app.services.email import email_service
 
 router = APIRouter(prefix="/payments", tags=["payments"])
 
+@router.get("/info/{request_id}")
+def get_payment_info(
+    request_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    req = db.query(Request).filter(Request.id == request_id).first()
+    if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+
+    # Fetch dynamic settings or fallback
+    upi_id_setting = db.query(SystemSetting).filter(SystemSetting.key == "upi_id").first()
+    qr_setting = db.query(SystemSetting).filter(SystemSetting.key == "upi_qr_url").first()
+
+    upi_id = upi_id_setting.value if upi_id_setting else settings.DEFAULT_UPI_ID
+    qr_url = qr_setting.value if qr_setting else "/payment-qr.jpg"
+
+    return {
+        "order_ref": req.order_ref,
+        "price": req.price,
+        "upi_id": upi_id,
+        "qr_url": qr_url,
+        "status": req.status,
+        "expires_at": req.expires_at,
+    }
+
 @router.post("/submit-utr", response_model=PaymentOut)
 def submit_utr(
-    payload: PaymentSubmitUTRIn,
+    request_id: int = Form(...),
+    utr: str = Form(...),
+    amount: int = Form(...),
+    screenshot: Optional[UploadFile] = FastAPIFile(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """
-    Submits the 12-digit UPI / PhonePe transaction reference (UTR) for manual verification.
-    """
-    r = db.query(Request).filter(Request.id == payload.request_id).first()
-    if not r:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manuscript request not found.")
+    req = db.query(Request).filter(Request.id == request_id).first()
+    if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    if r.user_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
-
-    if r.status not in (RequestStatus.PRICE_SET, RequestStatus.PAYMENT_VERIFICATION_PENDING):
+    # Validate state: Must be 'ready' (or re-submitting after payment rejected)
+    if req.status not in [RequestStatus.READY, RequestStatus.PAYMENT_SUBMITTED]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Payment UTR can only be submitted when a quote is set. Current status: '{r.status}'.",
+            detail=f"Payment cannot be submitted when manuscript status is '{req.status.value}'.",
         )
 
-    # Sanitize and validate UTR
-    clean_utr = sanitize_text(payload.utr_number)
-    if not clean_utr or len(clean_utr) < 6:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid UPI / UTR transaction reference number.")
+    # Expiry Check
+    if req.expires_at and datetime.utcnow() > req.expires_at:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This review quote has expired. Please contact support to re-open your request.",
+        )
 
-    # Find or create Payment record
-    payment = db.query(Payment).filter(Payment.request_id == r.id).first()
+    # 12-digit UTR validation
+    utr_clean = utr.strip()
+    if not (len(utr_clean) == 12 and utr_clean.isdigit()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="UTR reference must be exactly 12 numeric digits.",
+        )
+
+    # Unique UTR check
+    existing_utr = db.query(Payment).filter(Payment.utr == utr_clean).first()
+    if existing_utr and existing_utr.request_id != req.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This UTR transaction reference has already been submitted for another order.",
+        )
+
+    # Amount check
+    if amount != req.price:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Submitted amount (₹{amount}) must match the exact quoted price (₹{req.price}).",
+        )
+
+    screenshot_rel_path = None
+    if screenshot:
+        orig_name, rel_path, size_b, mime = storage_service.validate_and_save(
+            screenshot, subfolder=f"payments/{req.id}"
+        )
+        screenshot_rel_path = rel_path
+        db_file = FileModel(
+            request_id=req.id,
+            user_id=current_user.id,
+            filename=orig_name,
+            stored_path=rel_path,
+            file_kind=FileKind.PAYMENT_SCREENSHOT,
+            mime_type=mime,
+            size_bytes=size_b,
+        )
+        db.add(db_file)
+
+    # Create or update payment
+    payment = db.query(Payment).filter(Payment.request_id == req.id).first()
     if not payment:
         payment = Payment(
-            request_id=r.id,
-            amount=r.price or 0.0,
-            currency="INR",
-            payment_method=payload.payment_method,
-            utr_number=clean_utr,
-            status=PaymentStatus.PENDING_VERIFICATION,
+            request_id=req.id,
+            utr=utr_clean,
+            amount=amount,
+            screenshot_path=screenshot_rel_path,
+            status=PaymentStatus.SUBMITTED,
         )
         db.add(payment)
     else:
-        payment.utr_number = clean_utr
-        payment.status = PaymentStatus.PENDING_VERIFICATION
-        payment.amount = r.price or payment.amount
+        payment.utr = utr_clean
+        payment.amount = amount
+        if screenshot_rel_path:
+            payment.screenshot_path = screenshot_rel_path
+        payment.status = PaymentStatus.SUBMITTED
+        payment.rejection_reason = None
 
-    # Transition request status to payment verification pending
-    r.status = RequestStatus.PAYMENT_VERIFICATION_PENDING
+    # State Machine Transition: ready -> payment_submitted
+    req.status = RequestStatus.PAYMENT_SUBMITTED
+
+    # Audit Log
+    audit = AuditLog(
+        admin_email="system@marginly.com",
+        request_id=req.id,
+        action="PAYMENT_SUBMITTED",
+        details=f"User {current_user.email} submitted UTR {utr_clean} for ₹{amount}",
+    )
+    db.add(audit)
+
     db.commit()
     db.refresh(payment)
 
-    print(f"💰 [Payment UTR Submitted] Request #{r.id} | Amount: ₹{payment.amount} | UTR: {clean_utr}")
-    return PaymentOut.model_validate(payment)
+    return PaymentOut(
+        id=payment.id,
+        request_id=payment.request_id,
+        utr=payment.utr,
+        amount=payment.amount,
+        screenshot_url=f"/api/v1/payments/screenshot/{payment.id}" if payment.screenshot_path else None,
+        status=payment.status,
+        rejection_reason=payment.rejection_reason,
+        verified_at=payment.verified_at,
+        created_at=payment.created_at,
+    )
 
-@router.post("/{request_id}/upload-proof", response_model=PaymentOut)
-async def upload_payment_proof(
-    request_id: int,
-    file: UploadFile = FastAPIFile(...),
+@router.get("/screenshot/{payment_id}")
+def get_payment_screenshot(
+    payment_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """
-    Uploads optional payment screenshot proof.
-    """
-    r = db.query(Request).filter(Request.id == request_id).first()
-    if not r:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+    payment = db.query(Payment).filter(Payment.id == payment_id).first()
+    if not payment or not payment.screenshot_path:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Screenshot not found")
 
-    if r.user_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    req = db.query(Request).filter(Request.id == payment.request_id).first()
+    if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Screenshot not found")
 
-    file_url, original_filename, size_bytes = await storage_service.save_file(file)
-
-    payment = db.query(Payment).filter(Payment.request_id == r.id).first()
-    if not payment:
-        payment = Payment(
-            request_id=r.id,
-            amount=r.price or 0.0,
-            currency="INR",
-            proof_file_url=file_url,
-            status=PaymentStatus.PENDING_VERIFICATION,
-        )
-        db.add(payment)
-    else:
-        payment.proof_file_url = file_url
-        payment.status = PaymentStatus.PENDING_VERIFICATION
-
-    r.status = RequestStatus.PAYMENT_VERIFICATION_PENDING
-    db.commit()
-    db.refresh(payment)
-
-    return PaymentOut.model_validate(payment)
-
-@router.get("/{request_id}", response_model=PaymentOut)
-def get_payment_details(
-    request_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    payment = db.query(Payment).filter(Payment.request_id == request_id).first()
-    if not payment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No payment record found for this request.")
-
-    r = payment.request
-    if r.user_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
-
-    return PaymentOut.model_validate(payment)
-
-@router.post("/admin/{request_id}/approve", response_model=PaymentOut)
-def admin_approve_payment(
-    request_id: int,
-    approval_in: PaymentVerifyAdminIn = None,
-    db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
-):
-    """
-    Admin verifies the author's UTR against the bank statement and unlocks full deliverable access.
-    """
-    r = db.query(Request).filter(Request.id == request_id).first()
-    if not r:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-
-    payment = db.query(Payment).filter(Payment.request_id == r.id).first()
-    if not payment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
-
-    payment.status = PaymentStatus.PAID
-    payment.verified_at = datetime.utcnow()
-    if approval_in and approval_in.admin_notes:
-        payment.admin_notes = sanitize_text(approval_in.admin_notes)
-
-    # Advance request status to PAID
-    r.status = RequestStatus.PAID
-    db.commit()
-    db.refresh(payment)
-
-    # Dispatch email confirmation
-    email_service.notify_payment_confirmed(r.contact_email, r.title, r.id, payment.amount)
-    print(f"✅ [Payment Verified by Admin] Request #{r.id} marked as PAID. Full file access unlocked!")
-
-    return PaymentOut.model_validate(payment)
-
-@router.post("/admin/{request_id}/reject", response_model=PaymentOut)
-def admin_reject_payment(
-    request_id: int,
-    reject_in: PaymentRejectAdminIn,
-    db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
-):
-    """
-    Admin flags invalid or missing UTR and prompts user to re-submit.
-    """
-    r = db.query(Request).filter(Request.id == request_id).first()
-    if not r:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
-
-    payment = db.query(Payment).filter(Payment.request_id == r.id).first()
-    if not payment:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
-
-    payment.status = PaymentStatus.REJECTED
-    payment.admin_notes = sanitize_text(reject_in.rejection_reason)
-
-    # Reset request to price_set so user can re-submit
-    r.status = RequestStatus.PRICE_SET
-    db.commit()
-    db.refresh(payment)
-
-    print(f"❌ [Payment Proof Rejected] Request #{r.id} reset to price_set. Reason: {reject_in.rejection_reason}")
-    return PaymentOut.model_validate(payment)
+    abs_path = storage_service.get_absolute_path(payment.screenshot_path)
+    return FileResponse(abs_path)

@@ -1,73 +1,85 @@
-from datetime import datetime, date
-from typing import Optional, List
-from pydantic import BaseModel, EmailStr, Field, model_validator
+import json
+from datetime import datetime
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, Field, field_validator
 from app.models.request import ServiceType, RequestStatus
-from app.schemas.file import FileOut
-from app.schemas.comment import CommentOut
 
-class RequestCreate(BaseModel):
-    service_type: ServiceType
+class BaseManuscriptCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=255)
-    co_authors: Optional[str] = Field(None, max_length=255)
-    contact_email: EmailStr
+    original_work_confirmed: bool = Field(..., description="Mandatory confirmation of original work")
+    deadline: Optional[str] = None
+    notes: Optional[str] = None
+
+    @field_validator("original_work_confirmed")
+    @classmethod
+    def validate_original_work(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You must confirm that this is your own original work.")
+        return v
+
+class ArticleRequestCreate(BaseManuscriptCreate):
+    word_count: int = Field(..., gt=0, le=100000)
     research_area: str = Field(..., min_length=2, max_length=150)
-    details: str = Field(..., min_length=10)
+    target_journal_or_audience: str = Field(..., min_length=2, max_length=200)
+    citation_style: str = Field(..., min_length=2, max_length=50)
+    help_needed: str = Field(..., description="editing / formatting / feedback")
+    reference_format_check: Optional[bool] = False
 
-    # Required for Thesis & Project
-    university: Optional[str] = Field(None, max_length=200)
-    page_count: Optional[int] = Field(None, ge=1, le=10000)
-    deadline: Optional[date] = None
-    requirements: Optional[str] = None
+class JournalPaperRequestCreate(BaseManuscriptCreate):
+    field: str = Field(..., min_length=2, max_length=150)
+    target_journal_and_template: str = Field(..., min_length=2, max_length=200)
+    co_authors: Optional[str] = None
+    abstract: str = Field(..., min_length=10)
+    methodology_summary: str = Field(..., min_length=10)
+    citation_style: str = Field(..., min_length=2, max_length=50)
+    services_needed: str = Field(..., description="language editing / formatting / statistics review / reference check")
+    latex_preference: Optional[bool] = False
 
-    # Mandatory ethics check
-    is_own_work_confirmed: bool
+class ThesisRequestCreate(BaseManuscriptCreate):
+    degree_and_university: str = Field(..., min_length=3, max_length=250)
+    department: str = Field(..., min_length=2, max_length=150)
+    supervisor: str = Field(..., min_length=2, max_length=150)
+    page_count: int = Field(..., gt=0, le=2000)
+    chapters_needing_help: str = Field(..., min_length=2)
+    services_needed: str = Field(...)
+    formatting_guidelines_note: Optional[str] = None
 
-    @model_validator(mode="after")
-    def validate_service_fields(self):
-        if not self.is_own_work_confirmed:
-            raise ValueError("You must confirm that the submitted work is your own original research.")
-
-        if self.service_type in (ServiceType.THESIS, ServiceType.PROJECT):
-            if not self.university or not self.university.strip():
-                raise ValueError("University / Institution is required for Thesis and Project requests.")
-            if not self.page_count:
-                raise ValueError("Estimated page count is required for Thesis and Project requests.")
-        return self
-
-class RequestListItem(BaseModel):
-    id: int
-    service_type: ServiceType
-    title: str
-    research_area: str
-    status: RequestStatus
-    price: Optional[float]
-    deadline: Optional[date]
-    created_at: datetime
-    file_count: int = 0
-
-    class Config:
-        from_attributes = True
+class ProjectRequestCreate(BaseManuscriptCreate):
+    domain: str = Field(..., min_length=2, max_length=150)
+    tech_used: str = Field(..., min_length=2, max_length=250)
+    report_ppt_needed: bool = False
+    services_needed: str = Field(...)
+    code_review_required: Optional[bool] = False
 
 class RequestOut(BaseModel):
     id: int
+    order_ref: str
     user_id: int
     service_type: ServiceType
-    title: str
-    co_authors: Optional[str]
-    contact_email: EmailStr
-    research_area: str
-    details: str
-    university: Optional[str]
-    page_count: Optional[int]
-    deadline: Optional[date]
-    requirements: Optional[str]
-    is_own_work_confirmed: bool
     status: RequestStatus
-    price: Optional[float]
+    rejection_reason: Optional[str] = None
+    title: str
+    original_work_confirmed: bool
+    price: Optional[int] = None
+    ready_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = None
+    deadline: Optional[str] = None
+    notes: Optional[str] = None
+    metadata_json: Optional[str] = None
     created_at: datetime
     updated_at: datetime
-    files: List[FileOut] = []
-    comments: List[CommentOut] = []
+    has_preview: bool = False
+    has_deliverables: bool = False
+    payment_status: Optional[str] = None
 
     class Config:
         from_attributes = True
+
+class AdminQuoteRequest(BaseModel):
+    price: int = Field(..., gt=0, description="Quote amount in INR")
+
+class AdminRejectRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=1000)
+
+class AdminStatusUpdateRequest(BaseModel):
+    status: RequestStatus

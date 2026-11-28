@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { BookOpen, LogOut, User, PlusCircle, LayoutDashboard, Shield, Menu, X } from 'lucide-react';
+import { BookOpen, LogOut, PlusCircle, LayoutDashboard, Shield, Menu, X, CheckCircle2 } from 'lucide-react';
 
 export const Navbar = () => {
   const { user, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/');
   };
 
@@ -17,64 +17,67 @@ export const Navbar = () => {
     <nav className="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
+          {/* Brand Logo */}
           <div className="flex items-center space-x-3">
-            <Link to="/" className="flex items-center space-x-2">
-              <div className="w-10 h-10 rounded-lg bg-brand-600 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
-                <BookOpen className="w-6 h-6" />
+            <Link to="/" className="flex items-center space-x-2.5">
+              <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+                <BookOpen className="w-5 h-5" />
               </div>
-              <span className="text-xl font-bold tracking-tight text-slate-900">Scholar<span className="text-brand-600">Desk</span></span>
+              <span className="text-xl font-bold tracking-tight text-slate-900">
+                Margin<span className="text-brand-600">ly</span>
+              </span>
             </Link>
           </div>
 
-          {/* Desktop Nav Links */}
+          {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-6">
-            <Link to="/" className="text-slate-600 hover:text-brand-600 text-sm font-medium transition">
-              Services
+            <Link to="/" className="text-slate-600 hover:text-brand-600 text-xs font-semibold uppercase tracking-wider transition">
+              Services & Pricing
             </Link>
 
             {user ? (
               <>
-                {/* Admin Full Access: Can access Admin Control Center AND Author/User views */}
+                {/* Admin Role: Access to Admin Operations & Author Portal */}
                 {isAdmin ? (
-                  <div className="flex items-center space-x-3">
+                  <div className="flex items-center space-x-2.5">
                     <Link
                       to="/admin"
                       className="flex items-center space-x-1.5 text-xs font-bold text-purple-800 bg-purple-100 hover:bg-purple-200 border border-purple-300 px-3 py-1.5 rounded-lg shadow-sm transition"
                     >
-                      <Shield className="w-4 h-4 text-purple-700" />
-                      <span>Admin Portal</span>
+                      <Shield className="w-3.5 h-3.5 text-purple-700" />
+                      <span>Admin Operations</span>
                     </Link>
                     <Link
                       to="/dashboard"
                       className="flex items-center space-x-1.5 text-xs font-medium text-slate-700 hover:text-brand-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition"
                     >
                       <LayoutDashboard className="w-3.5 h-3.5 text-slate-500" />
-                      <span>User Panel</span>
+                      <span>Author View</span>
                     </Link>
                     <Link
                       to="/new-request"
                       className="flex items-center space-x-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-1.5 rounded-lg transition"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
-                      <span>New Request</span>
+                      <span>New Submission</span>
                     </Link>
                   </div>
                 ) : (
-                  /* Regular User: strictly User Panel only */
+                  /* Standard Author Role: User Panel Only */
                   <div className="flex items-center space-x-3">
                     <Link
                       to="/dashboard"
-                      className="flex items-center space-x-1.5 text-sm font-medium text-slate-700 hover:text-brand-600 transition"
+                      className="flex items-center space-x-1.5 text-xs font-bold text-slate-700 hover:text-brand-600 transition"
                     >
                       <LayoutDashboard className="w-4 h-4 text-slate-500" />
                       <span>My Submissions</span>
                     </Link>
                     <Link
                       to="/new-request"
-                      className="flex items-center space-x-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-1.5 rounded-md transition"
+                      className="flex items-center space-x-1.5 text-xs font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3.5 py-1.5 rounded-lg transition"
                     >
-                      <PlusCircle className="w-4 h-4" />
-                      <span>New Request</span>
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>Submit Manuscript</span>
                     </Link>
                   </div>
                 )}
@@ -93,7 +96,7 @@ export const Navbar = () => {
                   <button
                     onClick={handleLogout}
                     title="Sign Out"
-                    className="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
                   >
                     <LogOut className="w-4 h-4" />
                   </button>
@@ -103,15 +106,15 @@ export const Navbar = () => {
               <div className="flex items-center space-x-3">
                 <Link
                   to="/login"
-                  className="text-sm font-medium text-slate-700 hover:text-brand-600 px-3 py-2 rounded-md transition"
+                  className="text-xs font-bold text-slate-700 hover:text-brand-600 px-3 py-2 rounded-lg transition"
                 >
                   Sign In
                 </Link>
                 <Link
                   to="/register"
-                  className="text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 px-4 py-2 rounded-lg shadow-sm hover:shadow transition"
+                  className="text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 px-4 py-2 rounded-lg shadow-sm hover:shadow transition"
                 >
-                  Create Account
+                  Get Started
                 </Link>
               </div>
             )}
@@ -132,19 +135,19 @@ export const Navbar = () => {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-2">
-          <Link to="/" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium">Services</Link>
+          <Link to="/" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 text-xs font-semibold">Services & Pricing</Link>
           {user ? (
             <>
               {isAdmin ? (
                 <>
-                  <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-purple-800 font-bold bg-purple-50 px-3 rounded-lg">🛡️ Admin Portal</Link>
-                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3">User Submissions</Link>
-                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3">Submit Manuscript</Link>
+                  <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-purple-800 font-bold bg-purple-50 px-3 rounded-lg text-xs">🛡️ Admin Portal</Link>
+                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3 text-xs">Author View</Link>
+                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3 text-xs">Submit Manuscript</Link>
                 </>
               ) : (
                 <>
-                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3">My Submissions</Link>
-                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3">Submit Manuscript</Link>
+                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3 text-xs">My Submissions</Link>
+                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3 text-xs">Submit Manuscript</Link>
                 </>
               )}
               <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
@@ -154,8 +157,8 @@ export const Navbar = () => {
             </>
           ) : (
             <div className="pt-2 border-t border-slate-100 space-y-2">
-              <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="block w-full text-center py-2 text-sm text-slate-700 border border-slate-300 rounded-lg">Sign In</Link>
-              <Link to="/register" onClick={() => setMobileMenuOpen(false)} className="block w-full text-center py-2 text-sm text-white bg-brand-600 rounded-lg">Create Account</Link>
+              <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="block w-full text-center py-2 text-xs text-slate-700 border border-slate-300 rounded-lg">Sign In</Link>
+              <Link to="/register" onClick={() => setMobileMenuOpen(false)} className="block w-full text-center py-2 text-xs text-white bg-brand-600 rounded-lg">Get Started</Link>
             </div>
           )}
         </div>

@@ -19,10 +19,10 @@ const api = axios.create({
   },
 });
 
-// Interceptor to attach JWT token
+// Interceptor to attach Firebase ID token
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('scholardesk_token');
+    const token = localStorage.getItem('marginly_token') || localStorage.getItem('scholardesk_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -36,11 +36,10 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Optional: auto-logout on token expiration
       const currentPath = window.location.pathname;
       if (currentPath !== '/login' && currentPath !== '/register' && currentPath !== '/') {
+        localStorage.removeItem('marginly_token');
         localStorage.removeItem('scholardesk_token');
-        localStorage.removeItem('scholardesk_user');
         window.location.href = '/login?expired=1';
       }
     }

@@ -1,24 +1,25 @@
 import api from './client';
 
 export const adminApi = {
-  getRequests: async (params = {}) => {
-    const response = await api.get('/admin/requests', { params });
-    return response.data;
-  },
+  getRequests: async (params) => (await api.get('/admin/requests', { params })).data,
+  getRequestDetail: async (id) => (await api.get(`/admin/requests/${id}`)).data,
+  approveRequest: async (id) => (await api.post(`/admin/requests/${id}/approve`)).data,
+  rejectRequest: async (id, reason) => (await api.post(`/admin/requests/${id}/reject`, { reason })).data,
+  setQuote: async (id, price) => (await api.post(`/admin/requests/${id}/quote`, { price })).data,
+  markInProgress: async (id) => (await api.post(`/admin/requests/${id}/in-progress`)).data,
+  
+  uploadDeliverables: async (id, formData) => (await api.post(`/admin/requests/${id}/deliverables`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })).data,
 
-  updateRequest: async (requestId, updateData) => {
-    const response = await api.patch(`/admin/requests/${requestId}`, updateData);
-    return response.data;
-  },
+  getPayments: async (status) => (await api.get('/admin/payments', { params: status ? { status } : {} })).data,
+  verifyPayment: async (id) => (await api.post(`/admin/payments/${id}/verify`)).data,
+  rejectPayment: async (id, reason) => (await api.post(`/admin/payments/${id}/reject`, { reason })).data,
 
-  uploadDelivery: async (requestId, file) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    const response = await api.post(`/admin/requests/${requestId}/delivery`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
-    return response.data;
-  },
+  getAuditLogs: async () => (await api.get('/admin/audit-logs')).data,
+  getSettings: async () => (await api.get('/admin/settings')).data,
+  updateSettings: async (data) => (await api.put('/admin/settings', data)).data,
+  uploadQr: async (formData) => (await api.post('/admin/settings/qr-upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })).data,
 };

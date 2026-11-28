@@ -4,27 +4,44 @@ import { adminApi } from '../api/admin';
 import {
   Shield,
   Search,
-  Filter,
   FileText,
   Clock,
   CreditCard,
   PlayCircle,
   Send,
   AlertCircle,
-  Eye,
   CheckCircle2,
-  XCircle
+  XCircle,
+  Upload,
+  Settings,
+  List,
+  Eye,
+  RefreshCw,
+  ExternalLink
 } from 'lucide-react';
 
 export const AdminDashboard = () => {
+  const [activeTab, setActiveTab] = useState('queue'); // 'queue', 'payments', 'audit', 'settings'
   const [requests, setRequests] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [settingsData, setSettingsData] = useState({ upi_id: '', upi_qr_url: '', ready_expiry_days: 7 });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  // Queue filters
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [trackFilter, setTrackFilter] = useState('');
-  const [error, setError] = useState('');
 
-  const fetchRequests = async () => {
+  // Action Modals
+  const [quoteModal, setQuoteModal] = useState({ open: false, reqId: null, price: '' });
+  const [rejectModal, setRejectModal] = useState({ open: false, reqId: null, reason: '' });
+  const [deliverablesModal, setDeliverablesModal] = useState({ open: false, reqId: null, pdfFile: null, docxFile: null });
+  const [paymentRejectModal, setPaymentRejectModal] = useState({ open: false, paymentId: null, reason: '' });
+
+  const fetchQueue = async () => {
     setLoading(true);
     try {
       const params = {};
@@ -34,230 +51,755 @@ export const AdminDashboard = () => {
       const data = await adminApi.getRequests(params);
       setRequests(data);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to load administrative request queue.');
+      setError(err.response?.data?.detail || 'Failed to load requests queue.');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchRequests();
-  }, [statusFilter, trackFilter]);
+  const fetchPayments = async () => {
+    try {
+      const data = await adminApi.getPayments();
+      setPayments(data);
+    } catch (err) {
+      console.warn("Could not load payments:", err);
+    }
+  };
 
-  const handleSearchSubmit = (e) => {
+  const fetchAuditLogs = async () => {
+    try {
+      const data = await adminApi.getAuditLogs();
+      setAuditLogs(data);
+    } catch (err) {
+      console.warn("Could not load audit logs:", err);
+    }
+  };
+
+  const fetchSettings = async () => {
+    try {
+      const data = await adminApi.getSettings();
+      setSettingsData(data);
+    } catch (err) {
+      console.warn("Could not load settings:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'queue') fetchQueue();
+    if (activeTab === 'payments') fetchPayments();
+    if (activeTab === 'audit') fetchAuditLogs();
+    if (activeTab === 'settings') fetchSettings();
+  }, [activeTab, statusFilter, trackFilter]);
+
+  const handleApprove = async (id) => {
+    try {
+      await adminApi.approveRequest(id);
+      setSuccess(`Request #${id} approved successfully.`);
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to approve request.');
+    }
+  };
+
+  const handleRejectSubmit = async (e) => {
     e.preventDefault();
-    fetchRequests();
+    try {
+      await adminApi.rejectRequest(rejectModal.reqId, rejectModal.reason);
+      setSuccess(`Request rejected.`);
+      setRejectModal({ open: false, reqId: null, reason: '' });
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to reject request.');
+    }
+  };
+
+  const handleQuoteSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await adminApi.setQuote(quoteModal.reqId, parseInt(quoteModal.price, 10));
+      setSuccess(`Quote of ₹${quoteModal.price} set.`);
+      setQuoteModal({ open: false, reqId: null, price: '' });
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to set quote.');
+    }
+  };
+
+  const handleMarkInProgress = async (id) => {
+    try {
+      await adminApi.markInProgress(id);
+      setSuccess(`Request marked in progress.`);
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to transition to in_progress.');
+    }
+  };
+
+  const handleDeliverablesSubmit = async (e) => {
+    e.preventDefault();
+    if (!deliverablesModal.pdfFile || !deliverablesModal.docxFile) {
+      setError('Please provide both final PDF and DOCX files.');
+      return;
+    }
+    try {
+      const formData = new FormData();
+      formData.append('pdf_file', deliverablesModal.pdfFile);
+      formData.append('docx_file', deliverablesModal.docxFile);
+      await adminApi.uploadDeliverables(deliverablesModal.reqId, formData);
+      setSuccess(`Deliverables uploaded. Watermarked preview generated.`);
+      setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null });
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to upload deliverables.');
+    }
+  };
+
+  const handleVerifyPayment = async (paymentId) => {
+    try {
+      await adminApi.verifyPayment(paymentId);
+      setSuccess(`Payment verified! Deliverables unlocked for author.`);
+      fetchPayments();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to verify payment.');
+    }
+  };
+
+  const handleRejectPaymentSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await adminApi.rejectPayment(paymentRejectModal.paymentId, paymentRejectModal.reason);
+      setSuccess(`Payment rejected.`);
+      setPaymentRejectModal({ open: false, paymentId: null, reason: '' });
+      fetchPayments();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to reject payment.');
+    }
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    try {
+      await adminApi.updateSettings({
+        upi_id: settingsData.upi_id,
+        ready_expiry_days: parseInt(settingsData.ready_expiry_days, 10),
+      });
+      setSuccess('Settings updated successfully.');
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to save settings.');
+    }
+  };
+
+  const handleQrUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await adminApi.uploadQr(formData);
+      setSettingsData({ ...settingsData, upi_qr_url: res.qr_url });
+      setSuccess('QR Code image uploaded successfully.');
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to upload QR image.');
+    }
   };
 
   // Metrics
   const totalCount = requests.length;
   const pendingCount = requests.filter((r) => r.status === 'submitted').length;
-  const awaitingPaymentCount = requests.filter((r) => r.status === 'price_set').length;
-  const inProgressCount = requests.filter((r) => ['paid', 'in_progress'].includes(r.status)).length;
-  const deliveredCount = requests.filter((r) => ['delivered', 'completed'].includes(r.status)).length;
-
-  const getStatusBadge = (status) => {
-    const map = {
-      submitted: { label: 'Needs Review', bg: 'bg-amber-100 text-amber-800' },
-      accepted: { label: 'Accepted', bg: 'bg-blue-100 text-blue-800' },
-      rejected: { label: 'Rejected', bg: 'bg-red-100 text-red-800' },
-      price_set: { label: 'Quote Sent', bg: 'bg-purple-100 text-purple-800 font-semibold' },
-      paid: { label: 'Paid', bg: 'bg-indigo-100 text-indigo-800 font-semibold' },
-      in_progress: { label: 'In Progress', bg: 'bg-cyan-100 text-cyan-800 font-semibold' },
-      delivered: { label: 'Delivered', bg: 'bg-emerald-100 text-emerald-800 font-semibold' },
-      completed: { label: 'Completed', bg: 'bg-slate-200 text-slate-800' },
-    };
-    const c = map[status] || { label: status, bg: 'bg-slate-100 text-slate-700' };
-    return (
-      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${c.bg}`}>
-        {c.label}
-      </span>
-    );
-  };
+  const needQuoteCount = requests.filter((r) => r.status === 'approved' && (!r.price || r.price === 0)).length;
+  const inProgressCount = requests.filter((r) => r.status === 'in_progress').length;
+  const paymentsPendingCount = requests.filter((r) => r.status === 'payment_submitted').length;
+  const readyCount = requests.filter((r) => r.status === 'ready').length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6">
-      {/* Header banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+    <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6 space-y-6">
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center space-x-1.5 bg-purple-100 text-purple-800 text-xs font-bold px-3 py-1 rounded-full mb-2">
             <Shield className="w-3.5 h-3.5" />
             <span>Anonymous Editorial Management Portal</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Academic Submission Queue
+            Marginly Editorial Operations Center
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Review incoming research papers, evaluate complexity, issue quotes, and upload final deliverables.
+            Review incoming research manuscripts, quote custom tracks, reconcile UTR payments, and dispatch deliverables.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Link
             to="/dashboard"
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-300 shadow-sm transition"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-300 shadow-sm transition"
           >
-            <span>View User Panel</span>
-            <Eye className="w-3.5 h-3.5 text-slate-500" />
+            <span>Switch to Author View</span>
+            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
           </Link>
         </div>
       </div>
 
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 mb-8">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <span className="text-[11px] font-semibold text-slate-400 uppercase">Total Queue</span>
-          <p className="text-2xl font-black text-slate-900 mt-1">{totalCount}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/30 shadow-sm">
-          <span className="text-[11px] font-semibold text-amber-700 uppercase flex items-center space-x-1">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Needs Review</span>
-          </span>
-          <p className="text-2xl font-black text-amber-900 mt-1">{pendingCount}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-purple-200 bg-purple-50/30 shadow-sm">
-          <span className="text-[11px] font-semibold text-purple-700 uppercase flex items-center space-x-1">
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>Awaiting Payment</span>
-          </span>
-          <p className="text-2xl font-black text-purple-900 mt-1">{awaitingPaymentCount}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-cyan-200 bg-cyan-50/30 shadow-sm">
-          <span className="text-[11px] font-semibold text-cyan-700 uppercase flex items-center space-x-1">
-            <PlayCircle className="w-3.5 h-3.5" />
-            <span>Active Reviews</span>
-          </span>
-          <p className="text-2xl font-black text-cyan-900 mt-1">{inProgressCount}</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-emerald-200 bg-emerald-50/30 shadow-sm col-span-2 lg:col-span-1">
-          <span className="text-[11px] font-semibold text-emerald-700 uppercase flex items-center space-x-1">
-            <Send className="w-3.5 h-3.5" />
-            <span>Delivered</span>
-          </span>
-          <p className="text-2xl font-black text-emerald-900 mt-1">{deliveredCount}</p>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm mb-6 flex flex-col md:flex-row gap-3 items-center justify-between">
-        <form onSubmit={handleSearchSubmit} className="flex-1 w-full md:w-auto relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by manuscript title, discipline, author email..."
-            className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-4 py-2 focus:outline-none focus:ring-1 focus:ring-brand-500"
-          />
-        </form>
-
-        <div className="flex flex-wrap gap-2 w-full md:w-auto">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium"
-          >
-            <option value="">All Statuses</option>
-            <option value="submitted">Submitted (Needs Action)</option>
-            <option value="accepted">Accepted</option>
-            <option value="price_set">Price Set / Awaiting Payment</option>
-            <option value="paid">Paid</option>
-            <option value="in_progress">In Progress</option>
-            <option value="delivered">Delivered</option>
-            <option value="completed">Completed</option>
-            <option value="rejected">Rejected</option>
-          </select>
-
-          <select
-            value={trackFilter}
-            onChange={(e) => setTrackFilter(e.target.value)}
-            className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium"
-          >
-            <option value="">All Tracks</option>
-            <option value="article">Article</option>
-            <option value="thesis">Thesis</option>
-            <option value="project">Project</option>
-          </select>
-
-          <button
-            onClick={fetchRequests}
-            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold transition"
-          >
-            Filter
-          </button>
-        </div>
-      </div>
-
       {error && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-center space-x-2">
-          <AlertCircle className="w-5 h-5 flex-shrink-0 text-red-500" />
-          <span>{error}</span>
+        <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-500" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError('')} className="text-red-500 font-bold ml-2">×</button>
         </div>
       )}
 
-      {/* Queue Table */}
-      {loading ? (
-        <div className="py-20 text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-600 mx-auto"></div>
-          <p className="text-xs text-slate-500 mt-2">Refreshing submissions queue...</p>
+      {success && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-600" />
+            <span>{success}</span>
+          </div>
+          <button onClick={() => setSuccess('')} className="text-emerald-700 font-bold ml-2">×</button>
         </div>
-      ) : requests.length === 0 ? (
-        <div className="bg-white p-12 rounded-xl border border-slate-200 text-center text-slate-500 text-sm">
-          No submissions match the selected criteria.
+      )}
+
+      {/* Metrics Row */}
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Queue</span>
+          <p className="text-xl font-black text-slate-900 mt-0.5">{totalCount}</p>
         </div>
-      ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white p-3.5 rounded-xl border border-amber-200 bg-amber-50/20 shadow-sm">
+          <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Needs Review</span>
+          <p className="text-xl font-black text-amber-900 mt-0.5">{pendingCount}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-purple-200 bg-purple-50/20 shadow-sm">
+          <span className="text-[10px] font-bold text-purple-700 uppercase tracking-wider">Awaiting Quote</span>
+          <p className="text-xl font-black text-purple-900 mt-0.5">{needQuoteCount}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-cyan-200 bg-cyan-50/20 shadow-sm">
+          <span className="text-[10px] font-bold text-cyan-700 uppercase tracking-wider">In Progress</span>
+          <p className="text-xl font-black text-cyan-900 mt-0.5">{inProgressCount}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-orange-200 bg-orange-50/20 shadow-sm">
+          <span className="text-[10px] font-bold text-orange-700 uppercase tracking-wider">UTR Pending</span>
+          <p className="text-xl font-black text-orange-900 mt-0.5">{paymentsPendingCount}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/20 shadow-sm">
+          <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">Awaiting Payment</span>
+          <p className="text-xl font-black text-indigo-900 mt-0.5">{readyCount}</p>
+        </div>
+      </div>
+
+      {/* Admin Navigation Tabs */}
+      <div className="flex border-b border-slate-200 space-x-4">
+        {[
+          { key: 'queue', label: 'Manuscript Queue', icon: List },
+          { key: 'payments', label: 'UTR Payment Reconciliation', icon: CreditCard },
+          { key: 'audit', label: 'Audit Trail', icon: Shield },
+          { key: 'settings', label: 'System Settings', icon: Settings },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center space-x-2 py-3 px-1 border-b-2 text-xs font-bold transition ${
+                activeTab === tab.key
+                  ? 'border-purple-600 text-purple-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: MANUSCRIPT QUEUE */}
+      {activeTab === 'queue' && (
+        <div className="space-y-4">
+          {/* Filters Bar */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+            <div className="relative flex-1 w-full md:w-auto">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && fetchQueue()}
+                placeholder="Search order ref, title, discipline..."
+                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-4 py-2 focus:outline-none focus:ring-1 focus:ring-purple-500"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2 w-full md:w-auto">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium"
+              >
+                <option value="">All Statuses</option>
+                <option value="submitted">Submitted (Needs Action)</option>
+                <option value="approved">Approved</option>
+                <option value="quoted">Quoted</option>
+                <option value="in_progress">In Progress</option>
+                <option value="ready">Ready (Payment Required)</option>
+                <option value="payment_submitted">UTR Submitted</option>
+                <option value="paid">Paid</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <select
+                value={trackFilter}
+                onChange={(e) => setTrackFilter(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium"
+              >
+                <option value="">All Tracks</option>
+                <option value="article">Article (₹1000)</option>
+                <option value="journal_paper">Journal Paper (₹3000)</option>
+                <option value="thesis">Thesis</option>
+                <option value="project">Project</option>
+              </select>
+              <button
+                onClick={fetchQueue}
+                className="px-3 py-2 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg text-xs font-semibold flex items-center space-x-1"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Filter</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-600">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">Order Ref</th>
+                    <th className="px-4 py-3">Manuscript Title</th>
+                    <th className="px-4 py-3">Track</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Fee</th>
+                    <th className="px-4 py-3">Submitted</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {requests.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
+                        No manuscript requests found matching filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    requests.map((r) => (
+                      <tr key={r.id} className="hover:bg-slate-50 transition">
+                        <td className="px-4 py-3 font-mono font-bold text-slate-900">{r.order_ref}</td>
+                        <td className="px-4 py-3 max-w-xs truncate font-semibold text-slate-800">
+                          <Link to={`/requests/${r.id}`} className="hover:text-purple-700">{r.title}</Link>
+                        </td>
+                        <td className="px-4 py-3 capitalize">{r.service_type.replace('_', ' ')}</td>
+                        <td className="px-4 py-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 text-slate-700">
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900">{r.price ? `₹${r.price}` : 'Quote Required'}</td>
+                        <td className="px-4 py-3 text-slate-400">{new Date(r.created_at).toLocaleDateString()}</td>
+                        <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                          {r.status === 'submitted' && (
+                            <>
+                              <button
+                                onClick={() => handleApprove(r.id)}
+                                className="px-2 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded text-[11px] font-bold"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                onClick={() => setRejectModal({ open: true, reqId: r.id, reason: '' })}
+                                className="px-2 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded text-[11px] font-bold"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          {r.status === 'approved' && (!r.price || r.price === 0) && (
+                            <button
+                              onClick={() => setQuoteModal({ open: true, reqId: r.id, price: '' })}
+                              className="px-2 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded text-[11px] font-bold"
+                            >
+                              Set Quote
+                            </button>
+                          )}
+                          {r.status === 'quoted' && (
+                            <button
+                              onClick={() => handleMarkInProgress(r.id)}
+                              className="px-2 py-1 bg-cyan-50 text-cyan-700 hover:bg-cyan-100 rounded text-[11px] font-bold"
+                            >
+                              Start Editing
+                            </button>
+                          )}
+                          {['in_progress', 'ready'].includes(r.status) && (
+                            <button
+                              onClick={() => setDeliverablesModal({ open: true, reqId: r.id, pdfFile: null, docxFile: null })}
+                              className="px-2 py-1 bg-brand-50 text-brand-700 hover:bg-brand-100 rounded text-[11px] font-bold inline-flex items-center space-x-1"
+                            >
+                              <Upload className="w-3 h-3" />
+                              <span>Upload Final</span>
+                            </button>
+                          )}
+                          <Link
+                            to={`/requests/${r.id}`}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold inline-block"
+                          >
+                            Details
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: UTR PAYMENT RECONCILIATION */}
+      {activeTab === 'payments' && (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-slate-100">
+            <h3 className="text-sm font-bold text-slate-900">Manual UPI Payment Reconciliations</h3>
+            <p className="text-xs text-slate-500">Reconcile 12-digit UTR references against bank receipts.</p>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
-                  <th className="py-3.5 px-4">ID</th>
-                  <th className="py-3.5 px-4">Manuscript & Discipline</th>
-                  <th className="py-3.5 px-4">Track</th>
-                  <th className="py-3.5 px-4">Author Contact</th>
-                  <th className="py-3.5 px-4">Files</th>
-                  <th className="py-3.5 px-4">Fee / Quote</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Review Action</th>
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="px-4 py-3">Payment ID</th>
+                  <th className="px-4 py-3">Request ID</th>
+                  <th className="px-4 py-3">12-Digit UTR</th>
+                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Screenshot</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Submitted</th>
+                  <th className="px-4 py-3 text-right">Decision</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {requests.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-700">#{r.id}</td>
-                    <td className="py-3.5 px-4 max-w-xs">
-                      <Link to={`/admin/requests/${r.id}`} className="font-bold text-slate-900 hover:text-brand-600 line-clamp-1">
-                        {r.title}
-                      </Link>
-                      <span className="text-[11px] text-slate-400 block mt-0.5">{r.research_area}</span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="uppercase font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded text-[10px]">
-                        {r.service_type}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-700">{r.contact_email}</td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-semibold text-slate-700">{r.files.length}</span>
-                      <span className="text-slate-400 text-[10px] ml-1">files</span>
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-900">
-                      {r.price ? `₹${r.price.toLocaleString()}` : <span className="text-amber-600 text-[11px]">Unset</span>}
-                    </td>
-                    <td className="py-3.5 px-4">{getStatusBadge(r.status)}</td>
-                    <td className="py-3.5 px-4 text-right">
-                      <Link
-                        to={`/admin/requests/${r.id}`}
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold rounded-lg text-xs transition"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Manage</span>
-                      </Link>
+                {payments.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
+                      No payment submissions recorded yet.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  payments.map((p) => (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono font-bold">#{p.id}</td>
+                      <td className="px-4 py-3">
+                        <Link to={`/requests/${p.request_id}`} className="text-purple-700 font-bold hover:underline">
+                          Req #{p.request_id}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold text-slate-900">{p.utr}</td>
+                      <td className="px-4 py-3 font-bold text-slate-900">₹{p.amount}</td>
+                      <td className="px-4 py-3">
+                        {p.screenshot_url ? (
+                          <a
+                            href={p.screenshot_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center space-x-1 text-purple-700 font-semibold hover:underline"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Proof</span>
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">No file</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' :
+                          p.status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'
+                        }`}>
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-400">{new Date(p.created_at).toLocaleDateString()}</td>
+                      <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                        {p.status === 'submitted' && (
+                          <>
+                            <button
+                              onClick={() => handleVerifyPayment(p.id)}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold"
+                            >
+                              Verify & Unlock
+                            </button>
+                            <button
+                              onClick={() => setPaymentRejectModal({ open: true, paymentId: p.id, reason: '' })}
+                              className="px-2.5 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded text-[11px] font-bold"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: AUDIT TRAIL */}
+      {activeTab === 'audit' && (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-slate-100">
+            <h3 className="text-sm font-bold text-slate-900">Immutable Audit Trail</h3>
+            <p className="text-xs text-slate-500">Every administrative action, state transition, and payment reconciliation is logged here.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="px-4 py-3">Timestamp</th>
+                  <th className="px-4 py-3">Action</th>
+                  <th className="px-4 py-3">Request ID</th>
+                  <th className="px-4 py-3">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
+                {auditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-12 text-center text-slate-400">No audit records found.</td>
+                  </tr>
+                ) : (
+                  auditLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 text-slate-500">{new Date(log.created_at).toLocaleString()}</td>
+                      <td className="px-4 py-2.5 font-bold text-purple-700">{log.action}</td>
+                      <td className="px-4 py-2.5">{log.request_id ? `#${log.request_id}` : '-'}</td>
+                      <td className="px-4 py-2.5 text-slate-800">{log.details}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: SYSTEM SETTINGS */}
+      {activeTab === 'settings' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 max-w-2xl shadow-sm space-y-6">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Payment & Operational Settings</h3>
+            <p className="text-xs text-slate-500">Configure your manual UPI recipient details and expiry limits.</p>
+          </div>
+
+          <form onSubmit={handleSaveSettings} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Merchant / Receiving UPI ID *
+              </label>
+              <input
+                type="text"
+                value={settingsData.upi_id}
+                onChange={(e) => setSettingsData({ ...settingsData, upi_id: e.target.value })}
+                className="w-full text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                Unpaid Ready Request Expiry Window (Days) *
+              </label>
+              <input
+                type="number"
+                value={settingsData.ready_expiry_days}
+                onChange={(e) => setSettingsData({ ...settingsData, ready_expiry_days: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">Default is 7 days before an unpaid ready quote expires.</p>
+            </div>
+
+            <button
+              type="submit"
+              className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs rounded-lg shadow-sm transition"
+            >
+              Save Settings
+            </button>
+          </form>
+
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <h4 className="text-xs font-bold uppercase text-slate-600 tracking-wider">Replace Payment QR Code Image</h4>
+            <div className="flex items-center space-x-4">
+              <img src={settingsData.upi_qr_url} alt="Current QR" className="w-24 h-24 rounded border p-1 object-contain" />
+              <div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleQrUpload}
+                  className="text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Upload a clear square PNG or JPG of your UPI QR code.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 1: SET QUOTE */}
+      {quoteModal.open && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <h3 className="text-base font-bold text-slate-900">Set Custom Quote (INR)</h3>
+            <form onSubmit={handleQuoteSubmit} className="space-y-4">
+              <input
+                type="number"
+                required
+                value={quoteModal.price}
+                onChange={(e) => setQuoteModal({ ...quoteModal, price: e.target.value })}
+                placeholder="Enter price in INR (e.g. 4500)"
+                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+              <div className="flex justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setQuoteModal({ open: false, reqId: null, price: '' })}
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-bold bg-purple-700 text-white rounded-lg hover:bg-purple-800"
+                >
+                  Confirm Quote
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: REJECT REQUEST */}
+      {rejectModal.open && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
+            <h3 className="text-base font-bold text-slate-900">Reject Manuscript Submission</h3>
+            <form onSubmit={handleRejectSubmit} className="space-y-4">
+              <textarea
+                required
+                rows={3}
+                value={rejectModal.reason}
+                onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
+                placeholder="Provide constructive reason for the researcher..."
+                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+              <div className="flex justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setRejectModal({ open: false, reqId: null, reason: '' })}
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-700"
+                >
+                  Confirm Rejection
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: UPLOAD FINAL DELIVERABLES */}
+      {deliverablesModal.open && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Upload Final Deliverables</h3>
+              <p className="text-xs text-slate-500">Provide final PDF and DOCX. Page-1 watermarked preview will be auto-generated.</p>
+            </div>
+            <form onSubmit={handleDeliverablesSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                  Deliverable PDF *
+                </label>
+                <input
+                  type="file"
+                  required
+                  accept=".pdf"
+                  onChange={(e) => setDeliverablesModal({ ...deliverablesModal, pdfFile: e.target.files[0] })}
+                  className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                  Deliverable Word (.docx) *
+                </label>
+                <input
+                  type="file"
+                  required
+                  accept=".docx"
+                  onChange={(e) => setDeliverablesModal({ ...deliverablesModal, docxFile: e.target.files[0] })}
+                  className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700"
+                />
+              </div>
+              <div className="flex justify-end space-x-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null })}
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-bold bg-brand-600 text-white rounded-lg hover:bg-brand-700"
+                >
+                  Upload & Generate Preview
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: REJECT PAYMENT */}
+      {paymentRejectModal.open && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <h3 className="text-base font-bold text-slate-900">Reject UTR Payment</h3>
+            <form onSubmit={handleRejectPaymentSubmit} className="space-y-4">
+              <textarea
+                required
+                rows={3}
+                value={paymentRejectModal.reason}
+                onChange={(e) => setPaymentRejectModal({ ...paymentRejectModal, reason: e.target.value })}
+                placeholder="Reason (e.g. UTR not found on statement or amount mismatch)..."
+                className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+              <div className="flex justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentRejectModal({ open: false, paymentId: null, reason: '' })}
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-700"
+                >
+                  Confirm Reject
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

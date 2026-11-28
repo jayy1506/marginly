@@ -1,225 +1,112 @@
-# ScholarDesk - Academic Research Support & Peer Editorial Platform
+# Marginly — Professional Manuscript Editorial & Review Platform
 
-ScholarDesk is a modern, full-stack academic manuscript review platform offering confidential editing, structural proofreading, layout formatting, and data analysis review for independent researchers and scholars.
-
----
-
-## 🌟 Key Features
-
-1. **Role-Based Authentication (JWT)**:
-   - Separate access tiers for `user` (manuscript authors) and `admin` (the platform's anonymous editorial board).
-   - Route protection, auto-token refresh handling, and session restoration.
-2. **Adaptive Manuscript Submission Track**:
-   - **Research Article**: Short form with a fixed review fee of ₹1,000.
-   - **Thesis / Dissertation & Project**: Specialized evaluation fields (University/Institution, Estimated Page Count, Target Deadline, Formatting Guidelines), with custom fee quote assessed after editorial review.
-   - **Academic Integrity Safeguard**: Mandatory checkbox confirming original authorship before submission.
-3. **Double-Blind Editorial Anonymity**:
-   - The public site and API responses expose only the platform brand name (**ScholarDesk**).
-   - Reviewer replies are dynamically masked as `"ScholarDesk Academic Team"`; internal admin identifiers and personal emails are never exposed.
-4. **Author Dashboard & Interactive Status Stepper**:
-   - Lifecycle tracking:
-     $$\text{submitted} \longrightarrow \text{accepted / rejected} \longrightarrow \text{price\_set} \longrightarrow \text{paid} \longrightarrow \text{in\_progress} \longrightarrow \text{delivered} \longrightarrow \text{completed}$$
-   - Drag-and-drop attachment of drafts, data results, and figures (up to 25MB).
-   - Direct download links for final reviewed deliverable files.
-5. **Anonymous Administrative Queue**:
-   - Submissions management queue with live status counters, filters (status, track), and search.
-   - One-click Accept, Reject (with author feedback reason), and Fee Quote input (for Thesis & Project).
-   - Direct delivery package upload that marks requests as `delivered`.
-6. **Razorpay Payments & Webhook Automation**:
-   - Payment order generation only after the admin accepts and sets the quote (`price_set`).
-   - Client-side checkout modal with HMAC-SHA256 signature verification.
-   - Webhook listener (`/payments/webhook`) handling `order.paid` events.
-7. **Automated Notification Service**:
-   - Dispatch notifications for: request received, accepted/rejected, quote finalized, payment confirmed, and delivery ready.
+Marginly is a secure, full-stack academic manuscript editing, journal formatting, statistical review, and peer-feedback web platform built for independent researchers and scholars.
 
 ---
 
-## 🛠️ Tech Stack
+## Architecture & Technology Stack
 
-- **Backend**:
-  - [FastAPI](https://fastapi.tiangolo.com/) (Python 3.11+)
-  - [SQLAlchemy 2.0](https://www.sqlalchemy.org/) (ORM with SQLite for dev, PostgreSQL-ready)
-  - [Pydantic v2](https://docs.pydantic.dev/) (Schema validation)
-  - [Python-JOSE](https://github.com/mpd/python-jose) & [Passlib](https://passlib.readthedocs.io/) (JWT & Bcrypt)
-  - [Aiofiles](https://github.com/Tinche/aiofiles) & [Python-Multipart](https://github.com/andrew-d/python-multipart)
-- **Frontend**:
-  - [React 18](https://react.dev/) + [Vite](https://vitejs.dev/)
-  - [Tailwind CSS](https://tailwindcss.com/)
-  - [React Router DOM v6](https://reactrouter.com/)
-  - [React Hook Form](https://react-hook-form.com/)
-  - [Axios](https://axios-http.com/)
-  - [Lucide Icons](https://lucide.dev/)
-- **Payments**:
-  - [Razorpay](https://razorpay.com/) (Order creation, Checkout SDK, and Webhook signature verification)
+- **Frontend:** React 18 (Vite), React Router v6, Tailwind CSS, React Hook Form, Zod.
+- **Backend:** FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, Gunicorn/Uvicorn, PyPDF & ReportLab.
+- **Identity & Authentication:** Firebase Authentication (Email/Password & Google OAuth). Token verification server-side on every request using Firebase Admin SDK.
+- **Database:** Render PostgreSQL (Production) / SQLite (Local Dev).
+- **Files & Security:** Server-gated storage. Server-generated watermarked first-page PDF preview before payment; unlocked 5-minute cryptographically signed download URLs after payment confirmation.
+- **Payments:** Manual zero-commission UPI QR workflow with 12-digit unique UTR verification.
+- **Deployment:** Render Blueprint (`render.yaml`).
 
 ---
 
-## 📂 Project Structure
+## 1. Firebase Setup
 
-```text
-ScholarDesk/
-├── backend/
-│   ├── app/
-│   │   ├── core/
-│   │   │   ├── config.py         # Application settings (Pydantic BaseSettings)
-│   │   │   ├── database.py       # Engine & SessionLocal
-│   │   │   ├── security.py       # Password hashing & JWT generation
-│   │   │   └── deps.py           # Dependency injection (get_current_user, require_admin)
-│   │   ├── models/
-│   │   │   ├── user.py           # User model & Role enum
-│   │   │   ├── request.py        # Request model, ServiceType, RequestStatus
-│   │   │   ├── file.py           # File records (draft, result, delivery)
-│   │   │   ├── payment.py        # Payment audit trail (Razorpay orders & signatures)
-│   │   │   └── comment.py        # Anonymized communication thread
-│   │   ├── schemas/
-│   │   │   ├── user.py, request.py, file.py, payment.py, comment.py, admin.py
-│   │   ├── routers/
-│   │   │   ├── auth.py           # /api/v1/auth
-│   │   │   ├── requests.py       # /api/v1/requests
-│   │   │   ├── admin.py          # /api/v1/admin
-│   │   │   └── payments.py       # /api/v1/payments
-│   │   ├── services/
-│   │   │   ├── storage.py        # Local storage (dev) / S3 adapter (prod)
-│   │   │   ├── email.py          # Email notification service
-│   │   │   └── razorpay_svc.py   # Order generation & HMAC verification
-│   │   └── main.py               # FastAPI entrypoint & middleware
-│   ├── uploads/                  # Local uploads directory
-│   ├── test_auth.py              # Auth test suite
-│   ├── test_requests.py          # Submissions & comments test suite
-│   ├── test_admin.py             # Admin queue & delivery test suite
-│   ├── test_payments.py          # Razorpay order, verify & webhook test suite
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── .env
-│
-├── frontend/
-│   ├── src/
-│   │   ├── api/                  # Axios services (auth, requests, admin, payments)
-│   │   ├── components/           # Navbar, StatusTracker, FileUploader, CommentThread, ProtectedRoute
-│   │   ├── context/              # AuthContext (state, tokens, roles)
-│   │   ├── pages/
-│   │   │   ├── Home.jsx          # Public landing & service breakdown
-│   │   │   ├── Login.jsx & Register.jsx
-│   │   │   ├── NewRequest.jsx    # Manuscript submission form
-│   │   │   ├── UserDashboard.jsx # Author dashboard
-│   │   │   ├── RequestDetail.jsx # Manuscript view & Razorpay checkout
-│   │   │   ├── AdminDashboard.jsx# Anonymous editorial queue
-│   │   │   └── AdminRequestDetail.jsx # Quote setting & deliverable uploader
-│   │   ├── App.jsx & main.jsx
-│   │   └── index.css
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── vite.config.js
-│
-└── README.md
-```
+1. **Create Firebase Project:**
+   - Go to [Firebase Console](https://console.firebase.google.com/) and create or select project `scholardesk-ab418` (or your custom project).
+2. **Enable Authentication Providers:**
+   - Navigate to **Build > Authentication > Sign-in method**.
+   - Enable **Email/Password**.
+   - Enable **Google** (configure project support email).
+3. **Authorized Domains:**
+   - Under **Authentication > Settings > Authorized domains**, add:
+     - `localhost`
+     - Your Render client domain (e.g., `marginly-client.onrender.com`).
+4. **Generate Service Account (Optional for Cloud Storage):**
+   - Go to **Project Settings > Service accounts > Generate new private key**.
+   - Store the JSON content or export it to the `FIREBASE_SERVICE_ACCOUNT_JSON` environment variable.
 
 ---
 
-## 🚀 Setup & Execution Guide
+## 2. Environment Variables
 
-### Prerequisites
-- **Python**: 3.10 or higher
-- **Node.js**: v18 or higher (with npm)
+### Backend (`backend/.env` or Render Web Service)
+
+| Variable | Description | Example / Default |
+| :--- | :--- | :--- |
+| `PROJECT_NAME` | Branding name | `Marginly` |
+| `API_V1_STR` | API route prefix | `/api/v1` |
+| `SECRET_KEY` | Cryptographic secret for signed tokens | Random 64-char string |
+| `DATABASE_URL` | Database connection string | `postgresql://user:pass@host/db` |
+| `ADMIN_EMAIL` | Sole administrator email | `jthakre62@gmail.com` |
+| `SUPPORT_EMAIL` | Public support contact | `support@marginly.com` |
+| `FIREBASE_PROJECT_ID` | Firebase Project ID | `scholardesk-ab418` |
+| `FIREBASE_STORAGE_BUCKET` | Firebase Storage Bucket | `scholardesk-ab418.firebasestorage.app` |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase Admin SDK service account | Raw JSON string or file path |
+| `DEFAULT_UPI_ID` | Receiving UPI ID | `marginly@upi` |
+| `READY_REQUEST_EXPIRY_DAYS` | Days before unpaid ready quote expires | `7` |
+
+### Frontend (`frontend/.env` or Render Static Site)
+
+| Variable | Description |
+| :--- | :--- |
+| `VITE_API_URL` | URL to backend API (e.g. `https://marginly-api.onrender.com/api/v1`) |
+| `VITE_FIREBASE_API_KEY` | Firebase Web API Key |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth Domain |
+| `VITE_FIREBASE_PROJECT_ID` | Firebase Project ID |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage Bucket |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Sender ID |
+| `VITE_FIREBASE_APP_ID` | Firebase App ID |
+| `VITE_FIREBASE_MEASUREMENT_ID` | Google Analytics Measurement ID |
 
 ---
 
-### Step 1: Backend Setup
+## 3. How to Assign Admin Role (`scripts/set_admin.py`)
 
-1. Open a terminal and navigate to `backend/`:
+The backend requires the Firebase custom user claim `admin=true` to grant access to `/admin` routes.
+
+1. Ensure the admin user has created an account on Marginly or via Firebase console.
+2. Run the one-time script:
    ```bash
-   cd backend
+   python scripts/set_admin.py jthakre62@gmail.com
    ```
-2. Create and activate a virtual environment (optional but recommended):
-   ```bash
-   python -m venv venv
-   # Windows:
-   venv\Scripts\activate
-   # Linux / macOS:
-   source venv/bin/activate
-   ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Verify environment settings:
-   - Ensure `backend/.env` is configured (defaults to SQLite dev database).
-   - Default Seeded Admin Credentials:
-     - **Email**: `admin@scholardesk.com`
-     - **Password**: `AdminSecurePass123!`
-5. Run the FastAPI dev server:
-   ```bash
-   uvicorn app.main:app --reload --port 8000
-   ```
-   - API Docs will be available at: [http://localhost:8000/api/v1/docs](http://localhost:8000/api/v1/docs)
+3. The admin user should log out and sign back in for the new custom claim to be included in their Firebase ID token.
 
 ---
 
-### Step 2: Frontend Setup
+## 4. Render Deployment (1-Click Blueprint)
 
-1. Open a new terminal and navigate to `frontend/`:
-   ```bash
-   cd frontend
-   ```
-2. Install npm dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
-4. Access the web interface at: [http://localhost:5173](http://localhost:5173)
+1. Commit and push your code to GitHub.
+2. Go to [Render Dashboard](https://dashboard.render.com/) > **New +** > **Blueprint**.
+3. Select your repository (`jayy1506/schooldesk`).
+4. Render will parse [`render.yaml`](file:///c:/Users/jthak/OneDrive/Attachments/Desktop/Git%20and%20GitHub%20tutorial/render.yaml) and automatically configure:
+   - `marginly-db`: Managed PostgreSQL database.
+   - `marginly-api`: Dockerized FastAPI service with automatic Alembic migrations on startup.
+   - `marginly-client`: Static Vite site with SPA rewrites.
+5. Click **Apply**.
 
 ---
 
-## 🧪 Running Automated Integration Tests
+## 5. Pre-Flight Go-Live Checklist
 
-ScholarDesk includes automated test suites covering all lifecycle stages:
-
-```bash
-cd backend
-
-# Run Authentication & Role Tests
-python test_auth.py
-
-# Run Manuscript Request, Uploads & Anonymity Tests
-python test_requests.py
-
-# Run Admin Queue, Quote & Delivery Tests
-python test_admin.py
-
-# Run Razorpay Order, Verification & Webhook Tests
-python test_payments.py
-```
-
----
-
-## 💳 Razorpay Configuration & Webhook Testing
-
-### Local Development / Simulated Mode
-Out of the box, ScholarDesk uses simulated mock orders and HMAC validation if test placeholder keys are set in `.env`. Clicking **"Pay Now"** executes an instant HMAC-verified simulation so the workflow can be tested without requiring a Razorpay merchant account.
-
-### Live Razorpay Integration
-1. Obtain your API keys from the [Razorpay Dashboard](https://dashboard.razorpay.com/#/app/keys).
-2. Update `backend/.env`:
-   ```env
-   RAZORPAY_KEY_ID="rzp_test_YourKeyHere"
-   RAZORPAY_KEY_SECRET="YourKeySecretHere"
-   RAZORPAY_WEBHOOK_SECRET="YourWebhookSecretHere"
-   ```
-3. For local webhook forwarding, use ngrok or the Razorpay CLI:
-   ```bash
-   ngrok http 8000
-   ```
-4. Point your Razorpay Webhook URL to:
-   `https://<your-ngrok-domain>/api/v1/payments/webhook`
-   Enable events: `order.paid`, `payment.captured`.
-
----
-
-## 🛡️ Double-Blind Anonymity & Security Specifications
-
-- **Database Protection**: The database associates messages and reviews by foreign key (`author_id`), but the API serializer (`serialize_comment` in `routers/requests.py`) scrubs all staff IDs and email addresses, returning only `author_name: "ScholarDesk Academic Team"`.
-- **Role Enforcement**: Normal authors are strictly restricted from viewing other users' manuscripts or accessing any `/api/v1/admin/*` endpoints (`HTTP 403 Forbidden`).
-- **File Upload Protection**: Enforces an extension whitelist and a 25MB maximum limit per upload. Deliverable files can only be posted by administrators.
+- [x] All test suites, demo login buttons, and mock data purged.
+- [x] Starting database is clean with Alembic migration versioning.
+- [x] Double-blind strict anonymity: Admin replies masked as "Marginly Academic Team".
+- [x] 4 manuscript tracks configured with dedicated Zod schemas:
+  - Research Article (Fixed ₹1,000)
+  - Journal Paper (Fixed ₹3,000)
+  - Thesis & Dissertation (Quote after review)
+  - Research Project (Quote after review)
+- [x] Mandatory academic integrity confirmation checkbox enforced.
+- [x] Server-side watermarked first-page PDF generation active.
+- [x] 12-digit unique UTR validation and admin reconciliation workflow.
+- [x] 5-minute cryptographically signed download tokens for paid deliverables.
+- [x] Legal pages published: Terms of Service, Privacy Policy, Refund Policy, Academic Integrity Statement, Contact.
+- [x] Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options) active.
+- [x] `/health` endpoint enabled for automated uptime monitoring.

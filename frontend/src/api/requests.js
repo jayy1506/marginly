@@ -1,59 +1,21 @@
 import api from './client';
 
 export const requestsApi = {
-  createRequest: async (requestData) => {
-    const response = await api.post('/requests', requestData);
-    return response.data;
-  },
+  submitArticle: async (data) => (await api.post('/requests/article', data)).data,
+  submitJournal: async (data) => (await api.post('/requests/journal', data)).data,
+  submitThesis: async (data) => (await api.post('/requests/thesis', data)).data,
+  submitProject: async (data) => (await api.post('/requests/project', data)).data,
+  
+  uploadFiles: async (id, formData) => (await api.post(`/requests/${id}/files`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })).data,
 
-  getMyRequests: async () => {
-    const response = await api.get('/requests/me');
-    return response.data;
-  },
-
-  getRequestById: async (id) => {
-    const response = await api.get(`/requests/${id}`);
-    return response.data;
-  },
-
-  uploadFile: async (requestId, file, kind = 'draft') => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('kind', kind);
-    const response = await api.post(`/requests/${requestId}/files`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
-    return response.data;
-  },
-
-  getFilePreview: async (fileId) => {
-    const response = await api.get(`/files/${fileId}/preview`);
-    return response.data;
-  },
-
-  downloadFile: async (fileId, filename) => {
-    const response = await api.get(`/files/${fileId}/download`, {
-      responseType: 'blob',
-    });
-    const url = window.URL.createObjectURL(new Blob([response.data]));
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', filename || 'scholardesk_document');
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-  },
-
-  getComments: async (requestId) => {
-    const response = await api.get(`/requests/${requestId}/comments`);
-    return response.data;
-  },
-
-  addComment: async (requestId, message) => {
-    const response = await api.post(`/requests/${requestId}/comments`, { message });
-    return response.data;
-  },
+  getMyRequests: async () => (await api.get('/requests')).data,
+  getRequestDetail: async (id) => (await api.get(`/requests/${id}`)).data,
+  
+  getPreviewUrl: (id) => `${api.defaults.baseURL}/requests/${id}/preview`,
+  getDeliverables: async (id) => (await api.get(`/requests/${id}/deliverables`)).data,
+  
+  getComments: async (id) => (await api.get(`/requests/${id}/comments`)).data,
+  addComment: async (id, message) => (await api.post(`/requests/${id}/comments`, { message })).data,
 };

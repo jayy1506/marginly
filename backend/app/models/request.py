@@ -1,52 +1,53 @@
 import enum
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Float, Boolean, Date, DateTime, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 class ServiceType(str, enum.Enum):
     ARTICLE = "article"
+    JOURNAL_PAPER = "journal_paper"
     THESIS = "thesis"
     PROJECT = "project"
 
 class RequestStatus(str, enum.Enum):
     SUBMITTED = "submitted"
-    ACCEPTED = "accepted"
+    APPROVED = "approved"
     REJECTED = "rejected"
-    PRICE_SET = "price_set"
-    PAYMENT_VERIFICATION_PENDING = "payment_verification_pending"
-    PAID = "paid"
+    QUOTED = "quoted"
     IN_PROGRESS = "in_progress"
+    READY = "ready"
+    PAYMENT_SUBMITTED = "payment_submitted"
+    PAID = "paid"
     DELIVERED = "delivered"
-    COMPLETED = "completed"
 
 class Request(Base):
     __tablename__ = "requests"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    order_ref = Column(String(32), unique=True, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     service_type = Column(SQLEnum(ServiceType), nullable=False)
-    title = Column(String(255), nullable=False)
-    co_authors = Column(String(255), nullable=True)
-    contact_email = Column(String(255), nullable=False)
-    research_area = Column(String(150), nullable=False)
-    details = Column(Text, nullable=False)
-
-    # Thesis and Project specific fields
-    university = Column(String(200), nullable=True)
-    page_count = Column(Integer, nullable=True)
-    deadline = Column(Date, nullable=True)
-    requirements = Column(Text, nullable=True)
-
-    # Own work confirmation & Status
-    is_own_work_confirmed = Column(Boolean, default=False, nullable=False)
     status = Column(SQLEnum(RequestStatus), default=RequestStatus.SUBMITTED, nullable=False, index=True)
-    price = Column(Float, nullable=True)
+    rejection_reason = Column(Text, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    title = Column(String(255), nullable=False)
+    original_work_confirmed = Column(Boolean, default=False, nullable=False)
+    price = Column(Integer, nullable=True)  # In INR
+
+    ready_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime, nullable=True)
+    deadline = Column(String(100), nullable=True)
+    notes = Column(Text, nullable=True)
+
+    # JSON formatted metadata specific to each service form
+    metadata_json = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     user = relationship("User", back_populates="requests")
+    payment = relationship("Payment", back_populates="request", uselist=False, cascade="all, delete-orphan")
     files = relationship("File", back_populates="request", cascade="all, delete-orphan")
-    payments = relationship("Payment", back_populates="request", cascade="all, delete-orphan")
-    comments = relationship("Comment", back_populates="request", cascade="all, delete-orphan", order_by="Comment.created_at")
+    comments = relationship("Comment", back_populates="request", cascade="all, delete-orphan")
+    audit_logs = relationship("AuditLog", back_populates="request", cascade="all, delete-orphan")
