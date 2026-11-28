@@ -91,6 +91,15 @@ export const AdminDashboard = () => {
             Review incoming research papers, evaluate complexity, issue quotes, and upload final deliverables.
           </p>
         </div>
+        <div className="flex items-center gap-3">
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 rounded-lg border border-slate-300 shadow-sm transition"
+          >
+            <span>View User Panel</span>
+            <Eye className="w-3.5 h-3.5 text-slate-500" />
+          </Link>
+        </div>
       </div>
 
       {/* Metrics Cards */}

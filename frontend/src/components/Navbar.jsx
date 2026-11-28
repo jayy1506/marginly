@@ -34,24 +34,49 @@ export const Navbar = () => {
 
             {user ? (
               <>
-                {!isAdmin && (
-                  <>
-                    <Link to="/new-request" className="flex items-center space-x-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-1.5 rounded-md transition">
+                {/* Admin Full Access: Can access Admin Control Center AND Author/User views */}
+                {isAdmin ? (
+                  <div className="flex items-center space-x-3">
+                    <Link
+                      to="/admin"
+                      className="flex items-center space-x-1.5 text-xs font-bold text-purple-800 bg-purple-100 hover:bg-purple-200 border border-purple-300 px-3 py-1.5 rounded-lg shadow-sm transition"
+                    >
+                      <Shield className="w-4 h-4 text-purple-700" />
+                      <span>Admin Portal</span>
+                    </Link>
+                    <Link
+                      to="/dashboard"
+                      className="flex items-center space-x-1.5 text-xs font-medium text-slate-700 hover:text-brand-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition"
+                    >
+                      <LayoutDashboard className="w-3.5 h-3.5 text-slate-500" />
+                      <span>User Panel</span>
+                    </Link>
+                    <Link
+                      to="/new-request"
+                      className="flex items-center space-x-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-1.5 rounded-lg transition"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>New Request</span>
+                    </Link>
+                  </div>
+                ) : (
+                  /* Regular User: strictly User Panel only */
+                  <div className="flex items-center space-x-3">
+                    <Link
+                      to="/dashboard"
+                      className="flex items-center space-x-1.5 text-sm font-medium text-slate-700 hover:text-brand-600 transition"
+                    >
+                      <LayoutDashboard className="w-4 h-4 text-slate-500" />
+                      <span>My Submissions</span>
+                    </Link>
+                    <Link
+                      to="/new-request"
+                      className="flex items-center space-x-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-1.5 rounded-md transition"
+                    >
                       <PlusCircle className="w-4 h-4" />
                       <span>New Request</span>
                     </Link>
-                    <Link to="/dashboard" className="flex items-center space-x-1.5 text-sm font-medium text-slate-700 hover:text-brand-600 transition">
-                      <LayoutDashboard className="w-4 h-4" />
-                      <span>My Requests</span>
-                    </Link>
-                  </>
-                )}
-
-                {isAdmin && (
-                  <Link to="/admin" className="flex items-center space-x-1.5 text-sm font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-md transition">
-                    <Shield className="w-4 h-4" />
-                    <span>Admin Portal</span>
-                  </Link>
+                  </div>
                 )}
 
                 <div className="h-6 w-px bg-slate-200"></div>
@@ -59,7 +84,11 @@ export const Navbar = () => {
                 <div className="flex items-center space-x-3">
                   <div className="text-right">
                     <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-                    <p className="text-[10px] text-slate-500 capitalize">{user.role}</p>
+                    <span className={`inline-block text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                      isAdmin ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      {isAdmin ? 'Administrator' : 'Author'}
+                    </span>
                   </div>
                   <button
                     onClick={handleLogout}
@@ -106,14 +135,17 @@ export const Navbar = () => {
           <Link to="/" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium">Services</Link>
           {user ? (
             <>
-              {!isAdmin && (
+              {isAdmin ? (
                 <>
-                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium">Submit New Request</Link>
-                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium">My Requests</Link>
+                  <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-purple-800 font-bold bg-purple-50 px-3 rounded-lg">🛡️ Admin Portal</Link>
+                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3">User Submissions</Link>
+                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3">Submit Manuscript</Link>
                 </>
-              )}
-              {isAdmin && (
-                <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-purple-700 font-medium">Admin Queue</Link>
+              ) : (
+                <>
+                  <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3">My Submissions</Link>
+                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3">Submit Manuscript</Link>
+                </>
               )}
               <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
                 <span className="text-xs text-slate-500">{user.email}</span>

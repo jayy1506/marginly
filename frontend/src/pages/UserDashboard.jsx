@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { requestsApi } from '../api/requests';
-import { FileText, GraduationCap, BarChart2, PlusCircle, ArrowRight, Clock, AlertCircle } from 'lucide-react';
+import { FileText, GraduationCap, BarChart2, PlusCircle, ArrowRight, Clock, AlertCircle, Shield } from 'lucide-react';
 
 export const UserDashboard = () => {
+  const { user, isAdmin } = useAuth();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
@@ -61,6 +63,27 @@ export const UserDashboard = () => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10 sm:px-6">
+      {isAdmin && (
+        <div className="mb-6 p-4 bg-purple-50 border border-purple-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-purple-900 shadow-sm">
+          <div className="flex items-center space-x-3">
+            <div className="p-2 bg-purple-200/60 rounded-lg text-purple-800">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-purple-700">Administrator Full Access Active</p>
+              <p className="text-sm font-medium">You are viewing the Author / Researcher Submissions panel. Switch to manage all academic queues.</p>
+            </div>
+          </div>
+          <Link
+            to="/admin"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 text-xs font-bold bg-purple-700 hover:bg-purple-800 text-white rounded-lg transition shadow-sm whitespace-nowrap self-start sm:self-auto"
+          >
+            <span>Open Admin Portal</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Author Submissions</h1>
