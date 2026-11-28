@@ -31,15 +31,6 @@ export const Login = () => {
     }
   };
 
-  // Helper for quick testing
-  const setDemoCredentials = (role) => {
-    if (role === 'admin') {
-      login('admin@scholardesk.com', 'AdminSecurePass123!')
-        .then(() => navigate('/admin'))
-        .catch((err) => setServerError('Demo admin login failed: ' + (err.response?.data?.detail || err.message)));
-    }
-  };
-
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-12 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8 bg-white p-8 sm:p-10 rounded-2xl shadow-sm border border-slate-200">
@@ -103,18 +94,6 @@ export const Login = () => {
             {loading ? 'Authenticating...' : 'Sign In'}
           </button>
         </form>
-
-        {/* Demo Fast-Login Pill */}
-        <div className="pt-4 border-t border-slate-100 text-center">
-          <p className="text-xs text-slate-500 mb-2">Development Testing Helper:</p>
-          <button
-            type="button"
-            onClick={() => setDemoCredentials('admin')}
-            className="text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-3 py-1.5 rounded-md transition"
-          >
-            ⚡ One-Click Login as Seeded Admin
-          </button>
-        </div>
 
         <p className="text-center text-sm text-slate-600 mt-4">
           Don't have an account yet?{' '}
