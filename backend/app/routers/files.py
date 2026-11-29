@@ -1,5 +1,4 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db
@@ -16,7 +15,7 @@ def download_file(
 ):
     """
     Serves private files gated by a cryptographic 5-minute signed token.
-    No public file URLs ever.
+    Works seamlessly with both Firebase Storage and local fallback.
     """
     file_record = db.query(FileModel).filter(FileModel.id == file_id).first()
     if not file_record:
@@ -34,9 +33,9 @@ def download_file(
             detail="Download link is invalid or has expired (links expire after 5 minutes). Please generate a fresh link from your request page.",
         )
 
-    abs_path = storage_service.get_absolute_path(file_record.stored_path)
-    return FileResponse(
-        path=abs_path,
-        media_type=file_record.mime_type,
+    return storage_service.serve_file_response(
+        stored_path=file_record.stored_path,
         filename=file_record.filename,
+        media_type=file_record.mime_type,
+        as_attachment=True,
     )

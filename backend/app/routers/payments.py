@@ -170,5 +170,9 @@ def get_payment_screenshot(
     if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Screenshot not found")
 
-    abs_path = storage_service.get_absolute_path(payment.screenshot_path)
-    return FileResponse(abs_path)
+    return storage_service.serve_file_response(
+        stored_path=payment.screenshot_path,
+        filename=f"payment_{payment.id}.png",
+        media_type="image/png",
+        as_attachment=False,
+    )

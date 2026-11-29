@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     READY_REQUEST_EXPIRY_DAYS: int = int(os.getenv("READY_REQUEST_EXPIRY_DAYS", "7"))
 
     # File Storage & Limits
-    STORAGE_TYPE: str = os.getenv("STORAGE_TYPE", "local")  # "firebase" or "local"
+    STORAGE_TYPE: str = os.getenv("STORAGE_TYPE", "firebase")  # "firebase" or "local"
     UPLOAD_DIR: str = os.path.join(BASE_DIR, "uploads")
     MAX_UPLOAD_SIZE_BYTES: int = 20 * 1024 * 1024  # 20 MB max
     ALLOWED_EXTENSIONS: List[str] = ["pdf", "docx", "xlsx", "csv", "png", "jpg", "jpeg"]

@@ -2,7 +2,6 @@ import io
 import os
 from pypdf import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 
 def create_watermark_overlay(width: float, height: float) -> io.BytesIO:
@@ -24,7 +23,7 @@ def create_watermark_overlay(width: float, height: float) -> io.BytesIO:
     can.setFillColor(colors.Color(0.8, 0.2, 0.2, alpha=0.25))
     can.setFont("Helvetica-Bold", 42)
     can.drawCentredString(0, 40, "PREVIEW ONLY — UNPAID")
-    can.drawCentredString(0, -20, "MARGINLY ACADEMIC EDITING")
+    can.drawCentredString(0, -20, "MARGINLY ACADEMIC TEAM")
     can.setFont("Helvetica-Bold", 24)
     can.drawCentredString(0, -60, "DO NOT DISTRIBUTE")
 
@@ -33,12 +32,12 @@ def create_watermark_overlay(width: float, height: float) -> io.BytesIO:
     packet.seek(0)
     return packet
 
-def generate_first_page_preview(input_pdf_path: str, output_preview_path: str) -> str:
+def generate_first_page_preview_bytes(pdf_bytes: bytes) -> bytes:
     """
-    Extracts the first page from input_pdf_path, stamps it with an indelible
-    Marginly preview watermark, and saves it to output_preview_path.
+    Extracts the first page from PDF bytes in memory, stamps it with an indelible
+    Marginly preview watermark, and returns the watermarked PDF bytes.
     """
-    reader = PdfReader(input_pdf_path)
+    reader = PdfReader(io.BytesIO(pdf_bytes))
     if len(reader.pages) == 0:
         raise ValueError("Source PDF has no pages")
 
@@ -56,8 +55,16 @@ def generate_first_page_preview(input_pdf_path: str, output_preview_path: str) -
     writer = PdfWriter()
     writer.add_page(first_page)
 
+    output_stream = io.BytesIO()
+    writer.write(output_stream)
+    output_stream.seek(0)
+    return output_stream.read()
+
+def generate_first_page_preview(input_pdf_path: str, output_preview_path: str) -> str:
+    """File-path wrapper for backward compatibility."""
+    with open(input_pdf_path, "rb") as f_in:
+        preview_bytes = generate_first_page_preview_bytes(f_in.read())
     os.makedirs(os.path.dirname(os.path.abspath(output_preview_path)), exist_ok=True)
     with open(output_preview_path, "wb") as f_out:
-        writer.write(f_out)
-
+        f_out.write(preview_bytes)
     return output_preview_path

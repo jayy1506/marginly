@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      // Deny ALL direct client access.
+      // All uploads and downloads are exclusively authenticated and served via the FastAPI backend Admin SDK.
+      allow read, write: if false;
+    }
+  }
+}

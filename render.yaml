@@ -31,12 +31,14 @@ services:
         value: "AIzaSyDRF_Y1UIal6m5rNuQs68XCzkNGkZr9fGU"
       - key: FIREBASE_STORAGE_BUCKET
         value: "scholardesk-ab418.firebasestorage.app"
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: DEFAULT_UPI_ID
         value: "marginly@upi"
       - key: READY_REQUEST_EXPIRY_DAYS
         value: "7"
       - key: STORAGE_TYPE
-        value: "local"
+        value: "firebase"
 
   # 2. Marginly Frontend Static Site (React Vite)
   - type: web

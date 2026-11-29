@@ -273,11 +273,11 @@ def get_request_preview(
     if not preview_file:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Watermarked preview file not found.")
 
-    abs_path = storage_service.get_absolute_path(preview_file.stored_path)
-    return FileResponse(
-        path=abs_path,
-        media_type="application/pdf",
+    return storage_service.serve_file_response(
+        stored_path=preview_file.stored_path,
         filename=f"Marginly_Preview_{req.order_ref}.pdf",
+        media_type="application/pdf",
+        as_attachment=False,
     )
 
 @router.get("/{id}/deliverables")

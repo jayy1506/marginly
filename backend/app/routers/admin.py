@@ -20,7 +20,7 @@ from app.schemas.audit import AuditLogOut
 from app.schemas.setting import SettingOut, SettingUpdate
 from app.routers.requests import serialize_request
 from app.services.storage import storage_service
-from app.services.preview import generate_first_page_preview
+from app.services.preview import generate_first_page_preview_bytes
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -252,14 +252,17 @@ def upload_deliverables(
     )
     db.add(db_docx)
 
-    # 3. Generate server-side watermarked first-page preview from PDF
-    abs_pdf = storage_service.get_absolute_path(rel_pdf)
+    # 3. Generate server-side watermarked first-page preview from PDF in memory
+    pdf_bytes = storage_service.read_bytes(rel_pdf)
+    preview_bytes = generate_first_page_preview_bytes(pdf_bytes)
     preview_filename = f"preview_{os.path.basename(rel_pdf)}"
-    preview_folder = os.path.join(settings.UPLOAD_DIR, f"deliverables/{req.id}")
-    abs_preview = os.path.join(preview_folder, preview_filename)
-    generate_first_page_preview(abs_pdf, abs_preview)
+    rel_preview = storage_service.save_bytes(
+        preview_bytes,
+        preview_filename,
+        subfolder=f"deliverables/{req.id}",
+        mime_type="application/pdf",
+    )
 
-    rel_preview = os.path.relpath(abs_preview, settings.BASE_DIR).replace("\\", "/")
     db_preview = FileModel(
         request_id=req.id,
         user_id=admin_user.id,
@@ -267,7 +270,7 @@ def upload_deliverables(
         stored_path=rel_preview,
         file_kind=FileKind.PREVIEW_WATERMARKED_PDF,
         mime_type="application/pdf",
-        size_bytes=os.path.getsize(abs_preview),
+        size_bytes=len(preview_bytes),
     )
     db.add(db_preview)
 
