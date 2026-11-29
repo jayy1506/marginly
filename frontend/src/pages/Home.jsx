@@ -9,9 +9,7 @@ import {
   ShieldCheck, 
   Clock, 
   Award, 
-  ArrowRight,
-  ShieldAlert,
-  HelpCircle
+  ArrowRight
 } from 'lucide-react';
 
 export const Home = () => {
@@ -22,20 +20,20 @@ export const Home = () => {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="inline-flex items-center space-x-2 bg-brand-50 border border-brand-200 text-brand-700 px-3.5 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-6">
             <Award className="w-4 h-4 text-brand-600" />
-            <span>Professional Manuscript Review & Technical Formatting</span>
+            <span>Research-to-Publication Drafting & Technical Formatting</span>
           </div>
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight max-w-4xl mx-auto leading-tight">
-            Elevate Your Research with <span className="text-brand-600">Marginly</span>
+            Turn Your Raw Research into Publication-Ready Work with <span className="text-brand-600">Marginly</span>
           </h1>
           <p className="mt-6 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Professional editing, formatting, data-analysis and review-feedback for research manuscripts written by researchers themselves. Ready within ~24 hours.
+            You bring the raw research data, lab findings, and project notes. Our academic team drafts, structures, analyzes, and formats them into publication-grade Articles, Journal Papers, Theses, and Technical Reports. Ready within ~24 hours.
           </p>
           <div className="mt-8 flex flex-col sm:flex-row justify-center gap-4">
             <Link
               to="/new-request"
               className="inline-flex items-center justify-center px-6 py-3.5 rounded-xl bg-brand-600 text-white font-semibold text-sm shadow-md hover:bg-brand-700 transition space-x-2"
             >
-              <span>Submit Manuscript for Review</span>
+              <span>Submit Your Research Work</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
@@ -49,7 +47,7 @@ export const Home = () => {
           <div className="mt-12 flex flex-wrap justify-center items-center gap-6 text-xs font-semibold text-slate-500">
             <span className="flex items-center space-x-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Strict Double-Blind Anonymity</span>
+              <span>Strict Confidentiality & IP Protection</span>
             </span>
             <span className="flex items-center space-x-1.5">
               <Clock className="w-4 h-4 text-emerald-600" />
@@ -57,7 +55,7 @@ export const Home = () => {
             </span>
             <span className="flex items-center space-x-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Strict Academic Integrity Compliance</span>
+              <span>100% Author-Owned Research</span>
             </span>
           </div>
         </div>
@@ -66,8 +64,8 @@ export const Home = () => {
       {/* 4 Service Tracks & Pricing */}
       <section className="py-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">Manuscript Editorial Tracks</h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-2">Transparent pricing and specialized review workflows</p>
+          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">Publication Creation Tracks</h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-2">Submit your raw research materials and get publication-ready deliverables</p>
         </div>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -79,15 +77,15 @@ export const Home = () => {
               </div>
               <h3 className="text-base font-bold text-slate-900">Research Article</h3>
               <p className="text-2xl font-black text-brand-600 mt-1">₹1,000</p>
-              <p className="text-[11px] text-slate-400 uppercase font-semibold">Fixed Editorial Fee</p>
+              <p className="text-[11px] text-slate-400 uppercase font-semibold">Fixed Creation Fee</p>
               <ul className="mt-4 space-y-2 text-xs text-slate-600">
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Comprehensive language & grammar proofreading</span>
+                  <span>Full article drafting & structuring from your research notes</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Citation style & bibliography check (APA, IEEE, etc.)</span>
+                  <span>Citation formatting & bibliography alignment (APA, IEEE, etc.)</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
@@ -99,7 +97,7 @@ export const Home = () => {
               to="/new-request"
               className="mt-6 w-full text-center py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-lg transition"
             >
-              Submit Article →
+              Order Article →
             </Link>
           </div>
 
@@ -118,15 +116,15 @@ export const Home = () => {
               <ul className="mt-4 space-y-2 text-xs text-slate-600">
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Rigorous journal template & 2-column compliance</span>
+                  <span>Full drafting & 2-column journal template formatting (IEEE/Springer)</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Abstract & methodology consistency audit</span>
+                  <span>Abstract, methodology & literature synthesis from your findings</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Statistical review & reference cross-validation</span>
+                  <span>Statistical charts, data tables & reference validation</span>
                 </li>
               </ul>
             </div>
@@ -134,7 +132,7 @@ export const Home = () => {
               to="/new-request"
               className="mt-6 w-full text-center py-2 bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs rounded-lg shadow-sm transition"
             >
-              Submit Journal Paper →
+              Order Journal Paper →
             </Link>
           </div>
 
@@ -146,19 +144,19 @@ export const Home = () => {
               </div>
               <h3 className="text-base font-bold text-slate-900">Thesis & Dissertation</h3>
               <p className="text-xl font-bold text-purple-700 mt-1">Custom Quote</p>
-              <p className="text-[11px] text-slate-400 uppercase font-semibold">Set After Review</p>
+              <p className="text-[11px] text-slate-400 uppercase font-semibold">Set After Scope Review</p>
               <ul className="mt-4 space-y-2 text-xs text-slate-600">
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Master / Ph.D. full dissertation formatting</span>
+                  <span>Master / Ph.D. thesis drafting & chapter synthesis</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>University guideline margin & layout verification</span>
+                  <span>University guideline margin, layout & TOC formatting</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Multi-chapter structural editorial review</span>
+                  <span>Data analysis & chapter compilation from lab results</span>
                 </li>
               </ul>
             </div>
@@ -166,7 +164,7 @@ export const Home = () => {
               to="/new-request"
               className="mt-6 w-full text-center py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-xs rounded-lg transition"
             >
-              Request Thesis Review →
+              Request Thesis Package →
             </Link>
           </div>
 
@@ -178,19 +176,19 @@ export const Home = () => {
               </div>
               <h3 className="text-base font-bold text-slate-900">Research Project</h3>
               <p className="text-xl font-bold text-emerald-700 mt-1">Custom Quote</p>
-              <p className="text-[11px] text-slate-400 uppercase font-semibold">Set After Review</p>
+              <p className="text-[11px] text-slate-400 uppercase font-semibold">Set After Scope Review</p>
               <ul className="mt-4 space-y-2 text-xs text-slate-600">
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Technical project reports and executive briefs</span>
+                  <span>Complete project documentation, reports & presentation slides</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Data visualization & tables enhancement</span>
+                  <span>Architecture diagrams, data visualization & tables</span>
                 </li>
                 <li className="flex items-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0 mt-0.5" />
-                  <span>Documentation consistency & formatting</span>
+                  <span>IEEE summary paper & executive documentation</span>
                 </li>
               </ul>
             </div>
@@ -198,7 +196,7 @@ export const Home = () => {
               to="/new-request"
               className="mt-6 w-full text-center py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-lg transition"
             >
-              Request Project Review →
+              Request Project Package →
             </Link>
           </div>
         </div>
@@ -210,9 +208,9 @@ export const Home = () => {
           <div className="w-10 h-10 rounded-full bg-slate-800 text-brand-400 flex items-center justify-center mx-auto">
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Our Academic Integrity Commitment</h2>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Research Ownership & Integrity Commitment</h2>
           <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Marginly strictly provides editorial, formatting, and analytical feedback on work created by authors themselves. We strictly reject ghostwriting, academic fraud, or surrogate paper writing. Every author confirms original authorship before review.
+            You retain 100% intellectual property ownership of your research, data, and discoveries. Marginly strictly structures, drafts, analyzes, and formats your authentic research materials into publication-ready deliverables.
           </p>
           <div className="pt-2">
             <Link
@@ -230,7 +228,7 @@ export const Home = () => {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row justify-between items-center gap-6 text-xs text-slate-500">
           <div>
             <span className="font-bold text-slate-900 text-sm">Margin<span className="text-brand-600">ly</span></span>
-            <p className="mt-1">Confidential Academic Editorial & Formatting Service.</p>
+            <p className="mt-1">Confidential Research-to-Publication & Formatting Service.</p>
             <p className="mt-0.5">Support: <a href="mailto:support@marginly.com" className="text-brand-600 font-medium">support@marginly.com</a></p>
           </div>
           <div className="flex flex-wrap gap-6 font-medium">

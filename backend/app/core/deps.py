@@ -111,6 +111,6 @@ def require_verified_user(
     if not current_user.email_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Email verification required before submitting manuscript requests. Please check your inbox.",
+            detail="Email verification required before submitting research requests. Please check your inbox.",
         )
     return current_user

@@ -224,7 +224,7 @@ export const AdminDashboard = () => {
             Marginly Editorial Operations Center
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Review incoming research manuscripts, quote custom tracks, reconcile UTR payments, and dispatch deliverables.
+            Review incoming research materials, quote custom tracks, reconcile UTR payments, and dispatch deliverables.
           </p>
         </div>
         <div className="flex items-center gap-2">

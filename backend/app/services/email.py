@@ -73,7 +73,7 @@ class EmailService:
         body = (
             f"Dear Author,\n\n"
             f"We have successfully received your payment of ₹{amount:,.2f} INR for Request #{request_id} ('{request_title}').\n"
-            f"Your manuscript has been queued for editorial processing ('In Progress').\n\n"
+            f"Your research order has been queued for drafting and formatting ('In Progress').\n\n"
             f"Best regards,\n"
             f"ScholarDesk Editorial & Review Team"
         )

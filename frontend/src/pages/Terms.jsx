@@ -20,10 +20,10 @@ export const Terms = () => {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-slate-900">2. Scope of Services</h2>
         <p>
-          Marginly provides professional language proofreading, citation formatting, journal template compliance, data presentation review, and constructive editorial feedback for academic manuscripts, research articles, theses, dissertations, and project reports created by the authors themselves.
+          Marginly transforms raw academic research, experimental findings, data tables, and project notes provided by researchers into publication-ready articles, journal papers, theses, dissertations, and technical project reports.
         </p>
         <p className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 font-medium">
-          Marginly is NOT an essay mill or ghostwriting service. We do not write papers, complete assignments, fabricate data, or engage in academic dishonesty. Every author must confirm original authorship before submitting work.
+          Authors retain 100% intellectual property ownership of their research and discoveries. Marginly strictly structures, drafts, analyzes, and formats authentic research provided by the author. We do not fabricate data or falsify research results.
         </p>
       </section>
 

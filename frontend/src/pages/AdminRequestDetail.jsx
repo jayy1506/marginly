@@ -118,7 +118,7 @@ export const AdminRequestDetail = () => {
       const updated = await adminApi.uploadDelivery(id, deliveryFile);
       setRequest(updated);
       setDeliveryFile(null);
-      setSuccessMsg('Delivery file uploaded and manuscript marked as DELIVERED!');
+      setSuccessMsg('Delivery file uploaded and order marked as DELIVERED!');
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to upload delivery package');
     } finally {

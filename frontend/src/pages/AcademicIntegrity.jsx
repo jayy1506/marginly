@@ -23,27 +23,27 @@ export const AcademicIntegrity = () => {
         <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2">
           <h3 className="text-sm font-bold text-emerald-900 flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Permitted Editorial Support</span>
+            <span>Permitted Research & Drafting Support</span>
           </h3>
           <ul className="text-xs text-emerald-800 space-y-1.5 list-disc list-inside">
-            <li>Language, syntax, punctuation, and grammar proofreading</li>
-            <li>Journal template, margin, and typography formatting</li>
+            <li>Structuring and drafting articles, papers, theses, and reports from your own raw research</li>
+            <li>Journal template, margin, and typography formatting (IEEE, Springer, Elsevier, etc.)</li>
             <li>Citation style compliance (APA, IEEE, Harvard, MLA, etc.)</li>
-            <li>Methodological consistency and clarity feedback</li>
-            <li>Statistical data visualization formatting</li>
+            <li>Statistical data analysis, charts, and visualization from your lab results</li>
+            <li>Technical documentation and project presentation synthesis</li>
           </ul>
         </div>
 
         <div className="p-5 bg-red-50 border border-red-200 rounded-xl space-y-2">
           <h3 className="text-sm font-bold text-red-900 flex items-center space-x-2">
             <XCircle className="w-4 h-4 text-red-600" />
-            <span>Prohibited Ghostwriting Services</span>
+            <span>Strictly Prohibited Practices</span>
           </h3>
           <ul className="text-xs text-red-800 space-y-1.5 list-disc list-inside">
-            <li>Writing manuscripts, thesis chapters, or essays on behalf of users</li>
-            <li>Fabricating, altering, or falsifying research data</li>
+            <li>Fabricating, altering, or falsifying research data or experimental results</li>
             <li>Plagiarism insertion or bypassing institutional scan software</li>
-            <li>Surrogate examination or academic assignment completion</li>
+            <li>Submitting research conducted by another person without authorization</li>
+            <li>Surrogate examination or academic assignment dishonesty</li>
           </ul>
         </div>
       </div>
@@ -51,10 +51,10 @@ export const AcademicIntegrity = () => {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-slate-900">Mandatory Author Confirmation</h2>
         <p>
-          Every manuscript submitted through Marginly requires the author to check a mandatory affirmation:
+          Every research submission through Marginly requires the author to check a mandatory affirmation:
         </p>
         <blockquote className="p-3 bg-slate-100 border-l-4 border-brand-600 rounded-r-lg text-slate-800 font-semibold italic text-xs">
-          "I confirm this is my own original work and I will use Marginly's help only for editing, formatting, analysis and feedback."
+          "I confirm that all provided research data, experimental results, and notes are my own original research, and I am engaging Marginly to structure, draft, analyze, and format these materials into a publication-ready deliverable."
         </blockquote>
         <p>
           Submissions without this confirmation are strictly blocked by our system.

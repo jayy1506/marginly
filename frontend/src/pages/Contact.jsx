@@ -15,7 +15,7 @@ export const Contact = () => {
       <div className="text-center max-w-xl mx-auto">
         <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Contact Marginly</h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-2">
-          Have questions about manuscript review, pricing, or custom formatting guidelines? Our academic support desk is here to help.
+          Have questions about creating your article, journal paper, thesis, or project package? Our academic support desk is here to help.
         </p>
       </div>
 

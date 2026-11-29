@@ -88,7 +88,7 @@ export const NewRequest = () => {
   const onSubmit = async (data) => {
     setServerError('');
     if (!selectedFile) {
-      setFileError('Please attach your research manuscript file.');
+      setFileError('Please attach your research data, notes, or source material file.');
       return;
     }
 
@@ -113,7 +113,7 @@ export const NewRequest = () => {
 
       navigate(`/requests/${createdRequest.id}`);
     } catch (err) {
-      setServerError(err.response?.data?.detail || err.message || 'Failed to submit manuscript request.');
+      setServerError(err.response?.data?.detail || err.message || 'Failed to submit research request.');
     } finally {
       setLoading(false);
     }
@@ -134,11 +134,11 @@ export const NewRequest = () => {
       <div className="mb-8 text-center sm:text-left">
         <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold mb-3">
           <ShieldCheck className="w-4 h-4 text-brand-600" />
-          <span>Double-Blind Confidential Editorial Intake</span>
+          <span>Double-Blind Confidential Research Intake</span>
         </div>
-        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Submit Manuscript for Review</h1>
+        <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Submit Research Work</h1>
         <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-          Professional academic editing, journal formatting, and statistical review. Select your manuscript track below.
+          Turn your raw research data, lab findings, and project notes into publication-ready articles, journal papers, theses, and technical reports. Select your deliverable track below.
         </p>
       </div>
 
@@ -150,7 +150,7 @@ export const NewRequest = () => {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-amber-800">Email Verification Required</p>
               <p className="text-xs text-amber-700 mt-0.5">
-                Please verify your email address (<strong>{user?.email}</strong>) before submitting a manuscript.
+                Please verify your email address (<strong>{user?.email}</strong>) before submitting a research request.
               </p>
             </div>
           </div>
@@ -175,9 +175,9 @@ export const NewRequest = () => {
       {/* Track Selector Tabs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
         {[
-          { key: 'article', label: 'Article Editing', price: '₹1,000 fixed', icon: FileText, color: 'text-blue-600' },
+          { key: 'article', label: 'Article Creation', price: '₹1,000 fixed', icon: FileText, color: 'text-blue-600' },
           { key: 'journal_paper', label: 'Journal Paper', price: '₹3,000 fixed', icon: BookOpen, color: 'text-indigo-600' },
-          { key: 'thesis', label: 'Thesis Review', price: 'Quote after review', icon: GraduationCap, color: 'text-purple-600' },
+          { key: 'thesis', label: 'Thesis Package', price: 'Quote after review', icon: GraduationCap, color: 'text-purple-600' },
           { key: 'project', label: 'Project Report', price: 'Quote after review', icon: BarChart2, color: 'text-emerald-600' },
         ].map((item) => {
           const Icon = item.icon;
@@ -548,7 +548,7 @@ export const NewRequest = () => {
         {/* File Upload Section */}
         <div className="pt-2 border-t border-slate-100">
           <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-2">
-            Upload Manuscript File (.pdf, .docx, .xlsx, .csv — max 20 MB) *
+            Upload Research Materials / Raw Data / Draft Notes (.pdf, .docx, .xlsx, .csv — max 20 MB) *
           </label>
           <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-brand-500 bg-slate-50/50 transition">
             <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
@@ -587,7 +587,7 @@ export const NewRequest = () => {
               className="w-4 h-4 text-brand-600 rounded border-slate-300 focus:ring-brand-500 mt-0.5"
             />
             <span className="text-xs font-semibold text-slate-800 leading-relaxed">
-              I confirm this is my own original work and I will use Marginly's help only for editing, formatting, analysis and feedback. *
+              I confirm that all provided research data, experimental results, and notes are my own original research, and I am engaging Marginly to structure, draft, analyze, and format these materials into a publication-ready deliverable. *
             </span>
           </label>
           {errors.original_work_confirmed && (

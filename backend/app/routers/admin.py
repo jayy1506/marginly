@@ -197,7 +197,7 @@ def mark_in_progress(
         admin_email=admin_user.email,
         request_id=req.id,
         action="MARK_IN_PROGRESS",
-        details="Admin started manuscript editing and review workflow",
+        details="Admin started research drafting and formatting workflow",
     )
     db.add(audit)
     db.commit()

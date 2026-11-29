@@ -77,7 +77,7 @@ export const Navbar = () => {
                       className="flex items-center space-x-1.5 text-xs font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-3.5 py-1.5 rounded-lg transition"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
-                      <span>Submit Manuscript</span>
+                      <span>Submit Research</span>
                     </Link>
                   </div>
                 )}

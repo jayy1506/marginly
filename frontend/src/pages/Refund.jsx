@@ -11,7 +11,7 @@ export const Refund = () => {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-slate-900">1. Transparent Payment Model</h2>
         <p>
-          At Marginly, payment is required only <strong>after</strong> our editors have reviewed your manuscript and prepared your deliverables in the "Ready" stage. You are provided with a watermarked first-page preview to verify editorial quality prior to issuing any payment.
+          At Marginly, payment is required only <strong>after</strong> our academic team has processed your research work and prepared your publication-ready deliverables in the "Ready" stage. You are provided with a watermarked first-page preview to verify quality prior to issuing any payment.
         </p>
       </section>
 

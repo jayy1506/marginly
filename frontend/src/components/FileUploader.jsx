@@ -60,7 +60,7 @@ export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['draf
     <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
-          <h4 className="text-sm font-semibold text-slate-800">Upload Manuscript or Supporting Files</h4>
+          <h4 className="text-sm font-semibold text-slate-800">Upload Research Data or Supporting Files</h4>
           <p className="text-xs text-slate-500">Formats: PDF, DOCX, TXT, PNG, JPG, ZIP (Max 25MB)</p>
         </div>
 

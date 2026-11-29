@@ -132,7 +132,7 @@ export const RequestDetail = () => {
     return (
       <div className="py-24 text-center">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand-600 mx-auto"></div>
-        <p className="text-xs text-slate-500 mt-3">Loading manuscript details...</p>
+        <p className="text-xs text-slate-500 mt-3">Loading research request details...</p>
       </div>
     );
   }

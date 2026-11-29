@@ -60,7 +60,7 @@ def submit_utr(
     if req.status not in [RequestStatus.READY, RequestStatus.PAYMENT_SUBMITTED]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Payment cannot be submitted when manuscript status is '{req.status.value}'.",
+            detail=f"Payment cannot be submitted when research order status is '{req.status.value}'.",
         )
 
     # Expiry Check

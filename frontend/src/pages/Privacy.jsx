@@ -11,7 +11,7 @@ export const Privacy = () => {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-slate-900">1. Double-Blind Confidentiality</h2>
         <p>
-          Marginly is built upon strict manuscript confidentiality and double-blind protection. Your research manuscripts, data figures, drafts, and institutional affiliations are stored privately and accessible only to assigned academic editors. We never share, sell, distribute, or publicly index your unpublished work.
+          Marginly is built upon strict research confidentiality and double-blind protection. Your raw research data, figures, notes, code, and institutional affiliations are stored privately and accessible only to assigned academic specialists. We never share, sell, distribute, or publicly index your unpublished work.
         </p>
       </section>
 
@@ -19,7 +19,7 @@ export const Privacy = () => {
         <h2 className="text-base font-bold text-slate-900">2. Information We Collect</h2>
         <ul className="list-disc list-inside space-y-1 pl-2">
           <li><strong>Identity Data:</strong> Name, email address, and account identifier.</li>
-          <li><strong>Manuscript Data:</strong> Document files (.pdf, .docx, .xlsx, .csv), research discipline, journal requirements.</li>
+          <li><strong>Research Submission Data:</strong> Source files (.pdf, .docx, .xlsx, .csv), research discipline, journal requirements.</li>
           <li><strong>Financial & Transaction Data:</strong> 12-digit UPI UTR reference number, amount paid, and optional transaction screenshots. We do NOT collect or store credit card numbers or bank passwords.</li>
         </ul>
       </section>
@@ -27,7 +27,7 @@ export const Privacy = () => {
       <section className="space-y-2">
         <h2 className="text-base font-bold text-slate-900">3. File Storage & Security</h2>
         <p>
-          Uploaded manuscript files are protected using randomized identifiers and strict access controls. No public URLs exist for author manuscripts or final deliverables. Access to full deliverables is granted exclusively via short-lived, cryptographically signed URLs (valid for 5 minutes).
+          Uploaded research files are protected using randomized identifiers and strict access controls. No public URLs exist for author source files or final deliverables. Access to full deliverables is granted exclusively via short-lived, cryptographically signed URLs (valid for 5 minutes).
         </p>
       </section>
 

@@ -106,7 +106,7 @@ export const UserDashboard = () => {
         <div className="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-sm">
           <div className="flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-            <span>Please verify your email address to submit new manuscripts and unlock deliverables.</span>
+            <span>Please verify your email address to submit new research requests and unlock deliverables.</span>
           </div>
           <button
             onClick={async () => { await resendVerification(); setVerificationSent(true); }}

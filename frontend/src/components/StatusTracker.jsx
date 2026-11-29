@@ -19,7 +19,7 @@ export const StatusTracker = ({ status }) => {
         <div>
           <h4 className="font-semibold text-sm">Submission Not Accepted</h4>
           <p className="text-xs text-red-600 mt-0.5">
-            Our editorial board is unable to accept this manuscript at this time. Please check reviewer feedback below.
+            Our research team is unable to accept this submission at this time. Please check reviewer feedback below.
           </p>
         </div>
       </div>
