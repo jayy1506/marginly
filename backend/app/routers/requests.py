@@ -86,7 +86,7 @@ def submit_article_request(
         title=data.title,
         original_work_confirmed=data.original_work_confirmed,
         price=1000,  # Fixed Article price 1,000 INR
-        deadline=data.deadline,
+        deadline=(datetime.utcnow() + timedelta(days=1)).strftime("%Y-%m-%d"),  # Fixed 1-day turnaround
         notes=data.notes,
         metadata_json=json.dumps(metadata),
     )
@@ -119,7 +119,7 @@ def submit_journal_request(
         title=data.title,
         original_work_confirmed=data.original_work_confirmed,
         price=3000,  # Fixed Journal Paper price 3,000 INR
-        deadline=data.deadline,
+        deadline=(datetime.utcnow() + timedelta(days=3)).strftime("%Y-%m-%d"),  # Fixed 3-day turnaround
         notes=data.notes,
         metadata_json=json.dumps(metadata),
     )
@@ -151,7 +151,7 @@ def submit_thesis_request(
         title=data.title,
         original_work_confirmed=data.original_work_confirmed,
         price=None,  # Set after review
-        deadline=data.deadline,
+        deadline=None,  # Admin sets delivery deadline after review
         notes=data.notes,
         metadata_json=json.dumps(metadata),
     )
@@ -181,7 +181,7 @@ def submit_project_request(
         title=data.title,
         original_work_confirmed=data.original_work_confirmed,
         price=None,  # Set after review
-        deadline=data.deadline,
+        deadline=None,  # Admin sets delivery deadline after review
         notes=data.notes,
         metadata_json=json.dumps(metadata),
     )

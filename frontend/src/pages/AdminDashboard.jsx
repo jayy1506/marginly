@@ -36,7 +36,7 @@ export const AdminDashboard = () => {
   const [trackFilter, setTrackFilter] = useState('');
 
   // Action Modals
-  const [quoteModal, setQuoteModal] = useState({ open: false, reqId: null, price: '' });
+  const [quoteModal, setQuoteModal] = useState({ open: false, reqId: null, price: '', deadline: '' });
   const [rejectModal, setRejectModal] = useState({ open: false, reqId: null, reason: '' });
   const [deliverablesModal, setDeliverablesModal] = useState({ open: false, reqId: null, pdfFile: null, docxFile: null });
   const [paymentRejectModal, setPaymentRejectModal] = useState({ open: false, paymentId: null, reason: '' });
@@ -116,9 +116,9 @@ export const AdminDashboard = () => {
   const handleQuoteSubmit = async (e) => {
     e.preventDefault();
     try {
-      await adminApi.setQuote(quoteModal.reqId, parseInt(quoteModal.price, 10));
-      setSuccess(`Quote of ₹${quoteModal.price} set.`);
-      setQuoteModal({ open: false, reqId: null, price: '' });
+      await adminApi.setQuote(quoteModal.reqId, parseInt(quoteModal.price, 10), quoteModal.deadline || null);
+      setSuccess(`Quote of ₹${quoteModal.price} set` + (quoteModal.deadline ? ` with deadline ${quoteModal.deadline}.` : '.'));
+      setQuoteModal({ open: false, reqId: null, price: '', deadline: '' });
       fetchQueue();
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to set quote.');
@@ -421,7 +421,7 @@ export const AdminDashboard = () => {
                           )}
                           {r.status === 'approved' && (!r.price || r.price === 0) && (
                             <button
-                              onClick={() => setQuoteModal({ open: true, reqId: r.id, price: '' })}
+                              onClick={() => setQuoteModal({ open: true, reqId: r.id, price: '', deadline: '' })}
                               className="px-2 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded text-[11px] font-bold"
                             >
                               Set Quote
@@ -649,24 +649,37 @@ export const AdminDashboard = () => {
         </div>
       )}
 
-      {/* MODAL 1: SET QUOTE */}
+      {/* MODAL 1: SET QUOTE & DEADLINE */}
       {quoteModal.open && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
-            <h3 className="text-base font-bold text-slate-900">Set Custom Quote (INR)</h3>
+            <h3 className="text-base font-bold text-slate-900">Set Custom Quote & Deadline</h3>
             <form onSubmit={handleQuoteSubmit} className="space-y-4">
-              <input
-                type="number"
-                required
-                value={quoteModal.price}
-                onChange={(e) => setQuoteModal({ ...quoteModal, price: e.target.value })}
-                placeholder="Enter price in INR (e.g. 4500)"
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
-              />
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">Price (INR) *</label>
+                <input
+                  type="number"
+                  required
+                  value={quoteModal.price}
+                  onChange={(e) => setQuoteModal({ ...quoteModal, price: e.target.value })}
+                  placeholder="Enter price in INR (e.g. 4500)"
+                  className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">Delivery Deadline *</label>
+                <input
+                  type="date"
+                  required
+                  value={quoteModal.deadline}
+                  onChange={(e) => setQuoteModal({ ...quoteModal, deadline: e.target.value })}
+                  className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
               <div className="flex justify-end space-x-2">
                 <button
                   type="button"
-                  onClick={() => setQuoteModal({ open: false, reqId: null, price: '' })}
+                  onClick={() => setQuoteModal({ open: false, reqId: null, price: '', deadline: '' })}
                   className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
                 >
                   Cancel

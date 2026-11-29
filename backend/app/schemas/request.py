@@ -22,7 +22,7 @@ class ArticleRequestCreate(BaseManuscriptCreate):
     research_area: str = Field(..., min_length=2, max_length=150)
     target_journal_or_audience: str = Field(..., min_length=2, max_length=200)
     citation_style: str = Field(..., min_length=2, max_length=50)
-    help_needed: str = Field(..., description="editing / formatting / feedback")
+    help_needed: Optional[str] = Field("Full Article Drafting & Formatting", description="Deliverable scope")
     reference_format_check: Optional[bool] = False
 
 class JournalPaperRequestCreate(BaseManuscriptCreate):
@@ -32,7 +32,7 @@ class JournalPaperRequestCreate(BaseManuscriptCreate):
     abstract: str = Field(..., min_length=10)
     methodology_summary: str = Field(..., min_length=10)
     citation_style: str = Field(..., min_length=2, max_length=50)
-    services_needed: str = Field(..., description="language editing / formatting / statistics review / reference check")
+    services_needed: Optional[str] = Field("Full Journal Paper Drafting & Formatting", description="Deliverable scope")
     latex_preference: Optional[bool] = False
 
 class ThesisRequestCreate(BaseManuscriptCreate):
@@ -41,14 +41,14 @@ class ThesisRequestCreate(BaseManuscriptCreate):
     supervisor: str = Field(..., min_length=2, max_length=150)
     page_count: int = Field(..., gt=0, le=2000)
     chapters_needing_help: str = Field(..., min_length=2)
-    services_needed: str = Field(...)
+    services_needed: Optional[str] = Field("Full Thesis Drafting & Formatting")
     formatting_guidelines_note: Optional[str] = None
 
 class ProjectRequestCreate(BaseManuscriptCreate):
     domain: str = Field(..., min_length=2, max_length=150)
     tech_used: str = Field(..., min_length=2, max_length=250)
     report_ppt_needed: bool = False
-    services_needed: str = Field(...)
+    services_needed: Optional[str] = Field("Full Project Report & Documentation")
     code_review_required: Optional[bool] = False
 
 class RequestOut(BaseModel):
@@ -77,6 +77,7 @@ class RequestOut(BaseModel):
 
 class AdminQuoteRequest(BaseModel):
     price: int = Field(..., gt=0, description="Quote amount in INR")
+    deadline: Optional[str] = Field(None, description="Admin-assigned delivery deadline (e.g. YYYY-MM-DD)")
 
 class AdminRejectRequest(BaseModel):
     reason: str = Field(..., min_length=5, max_length=1000)

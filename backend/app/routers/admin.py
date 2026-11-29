@@ -169,13 +169,15 @@ def set_request_quote(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
     req.price = payload.price
+    if payload.deadline:
+        req.deadline = payload.deadline.strip()
     req.status = RequestStatus.QUOTED
 
     audit = AuditLog(
         admin_email=admin_user.email,
         request_id=req.id,
         action="SET_QUOTE",
-        details=f"Admin set quote of ₹{payload.price}",
+        details=f"Admin set quote of ₹{payload.price}" + (f" with deadline {req.deadline}" if req.deadline else ""),
     )
     db.add(audit)
     db.commit()

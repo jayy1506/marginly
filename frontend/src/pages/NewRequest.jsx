@@ -291,18 +291,6 @@ export const NewRequest = () => {
               </select>
               {errors.citation_style && <p className="text-xs text-red-500 mt-1">{errors.citation_style.message}</p>}
             </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Scope of Help Required *
-              </label>
-              <input
-                type="text"
-                {...register('help_needed')}
-                placeholder="e.g. Comprehensive grammar editing, figure cross-referencing, and abstract polishing"
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              {errors.help_needed && <p className="text-xs text-red-500 mt-1">{errors.help_needed.message}</p>}
-            </div>
           </div>
         )}
 
@@ -363,39 +351,27 @@ export const NewRequest = () => {
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Manuscript Abstract *
+                Research Summary / Abstract *
               </label>
               <textarea
                 rows={3}
                 {...register('abstract')}
-                placeholder="Paste the abstract of your paper..."
+                placeholder="Summarize your research objectives and core findings..."
                 className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               {errors.abstract && <p className="text-xs text-red-500 mt-1">{errors.abstract.message}</p>}
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Methodology Summary *
+                Methodology & Results Summary *
               </label>
               <textarea
                 rows={2}
                 {...register('methodology_summary')}
-                placeholder="Briefly describe key experimental/theoretical methodology..."
+                placeholder="Briefly describe your experimental/theoretical methodology and key results..."
                 className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               {errors.methodology_summary && <p className="text-xs text-red-500 mt-1">{errors.methodology_summary.message}</p>}
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Required Editorial Services *
-              </label>
-              <input
-                type="text"
-                {...register('services_needed')}
-                placeholder="e.g. Statistical consistency check, reference verification, and journal compliance"
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              {errors.services_needed && <p className="text-xs text-red-500 mt-1">{errors.services_needed.message}</p>}
             </div>
           </div>
         )}
@@ -453,7 +429,7 @@ export const NewRequest = () => {
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Chapters Needing Review *
+                Chapters to Create / Structure *
               </label>
               <input
                 type="text"
@@ -462,18 +438,6 @@ export const NewRequest = () => {
                 className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               {errors.chapters_needing_help && <p className="text-xs text-red-500 mt-1">{errors.chapters_needing_help.message}</p>}
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Services Required *
-              </label>
-              <input
-                type="text"
-                {...register('services_needed')}
-                placeholder="e.g. Thesis formatting per university manual, bibliography alignment, grammar audit"
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              {errors.services_needed && <p className="text-xs text-red-500 mt-1">{errors.services_needed.message}</p>}
             </div>
           </div>
         )}
@@ -505,41 +469,27 @@ export const NewRequest = () => {
               />
               {errors.tech_used && <p className="text-xs text-red-500 mt-1">{errors.tech_used.message}</p>}
             </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                Services Needed *
-              </label>
-              <input
-                type="text"
-                {...register('services_needed')}
-                placeholder="e.g. Technical report structuring, executive summary drafting, results visualization review"
-                className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              {errors.services_needed && <p className="text-xs text-red-500 mt-1">{errors.services_needed.message}</p>}
-            </div>
           </div>
         )}
 
-        {/* Deadline & Notes */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-          <div>
-            <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-              Target Deadline (Optional)
-            </label>
-            <input
-              type="date"
-              {...register('deadline')}
-              className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
+        {/* Delivery Turnaround Notice & Optional Instructions */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 items-center">
+          <div className="p-3 rounded-lg bg-brand-50 border border-brand-200 text-xs text-brand-900">
+            <span className="font-bold uppercase tracking-wider block text-[10px] text-brand-700">Estimated Delivery Turnaround</span>
+            <span className="font-semibold text-sm mt-0.5 block">
+              {track === 'article' && '1 Day (24 Hours)'}
+              {track === 'journal_paper' && '3 Days (72 Hours)'}
+              {(track === 'thesis' || track === 'project') && 'Set by Admin after scope review'}
+            </span>
           </div>
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-              Additional Editorial Notes
+              Additional Instructions (Optional)
             </label>
             <input
               type="text"
               {...register('notes')}
-              placeholder="Any specific reviewer comments or instructions..."
+              placeholder="Any specific formatting or structural preferences..."
               className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
