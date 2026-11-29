@@ -49,3 +49,6 @@ class Settings(BaseSettings):
         extra = "allow"
 
 settings = Settings()
+
+if os.getenv("RENDER") and settings.DATABASE_URL.startswith("sqlite"):
+    raise RuntimeError("DATABASE_URL must point to Supabase Postgres on Render")

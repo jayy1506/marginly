@@ -14,10 +14,9 @@ engine_kwargs = {}
 if db_url.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
 else:
-    # Production PostgreSQL Connection Pooling
     engine_kwargs.update({
-        "pool_size": 10,
-        "max_overflow": 20,
+        "pool_size": 2,
+        "max_overflow": 3,
         "pool_pre_ping": True, # Automatically reconnects dropped or idle connections
         "pool_recycle": 300,   # Recycle connections every 5 minutes
     })

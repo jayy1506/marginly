@@ -128,6 +128,16 @@ def upgrade() -> None:
     op.create_index(op.f('ix_payments_request_id'), 'payments', ['request_id'], unique=True)
     op.create_index(op.f('ix_payments_status'), 'payments', ['status'], unique=False)
     op.create_index(op.f('ix_payments_utr'), 'payments', ['utr'], unique=True)
+    if op.get_bind().dialect.name == 'postgresql':
+        for table in ('users', 'requests', 'payments', 'files', 'comments', 'audit_log', 'system_settings'):
+            op.execute(f'ALTER TABLE {table} ENABLE ROW LEVEL SECURITY')
+        op.execute("""
+            DO $$ BEGIN
+                IF to_regrole('anon') IS NOT NULL AND to_regrole('authenticated') IS NOT NULL THEN
+                    REVOKE ALL ON TABLE alembic_version FROM anon, authenticated;
+                END IF;
+            END $$
+        """)
     # ### end Alembic commands ###
 
 

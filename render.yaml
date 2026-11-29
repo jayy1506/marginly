@@ -18,9 +18,7 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "1440"
       - key: DATABASE_URL
-        fromDatabase:
-          name: marginly-db
-          property: connectionString
+        sync: false
       - key: ADMIN_EMAIL
         value: "jthakre62@gmail.com"
       - key: SUPPORT_EMAIL
@@ -58,11 +56,3 @@ services:
           type: web
           name: marginly-api
           property: host
-
-# 3. Render Managed PostgreSQL Database
-databases:
-  - name: marginly-db
-    databaseName: marginly
-    user: marginly_user
-    region: oregon
-    plan: free

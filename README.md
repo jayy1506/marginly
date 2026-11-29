@@ -9,7 +9,7 @@ Marginly is a secure, full-stack academic manuscript editing, journal formatting
 - **Frontend:** React 18 (Vite), React Router v6, Tailwind CSS, React Hook Form, Zod.
 - **Backend:** FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, Gunicorn/Uvicorn, PyPDF & ReportLab.
 - **Identity & Authentication:** 100% Backend-Proxied Authentication. The frontend makes standard JSON API calls to the FastAPI backend (`/api/v1/auth/*`), and the backend interacts with Firebase Identity Toolkit / Admin SDK. Zero Firebase SDK or API keys are exposed in the client bundle.
-- **Database:** Render PostgreSQL (Production) / SQLite (Local Dev).
+- **Database:** Supabase PostgreSQL (Production) / SQLite (Local Dev). The FastAPI backend owns all database access.
 - **Files & Security:** Server-gated storage. Server-generated watermarked first-page PDF preview before payment; unlocked 5-minute cryptographically signed download URLs after payment confirmation.
 - **Payments:** Manual zero-commission UPI QR workflow with 12-digit unique UTR verification.
 - **Deployment:** Render Blueprint (`render.yaml`).
@@ -43,7 +43,7 @@ Marginly is a secure, full-stack academic manuscript editing, journal formatting
 | `PROJECT_NAME` | Branding name | `Marginly` |
 | `API_V1_STR` | API route prefix | `/api/v1` |
 | `SECRET_KEY` | Cryptographic secret for signed tokens | Random 64-char string |
-| `DATABASE_URL` | Database connection string | `postgresql://user:pass@host/db` |
+| `DATABASE_URL` | Supabase Session pooler connection string | `postgresql://postgres.PROJECT_REF:...@POOLER_HOST:5432/postgres?sslmode=require` |
 | `ADMIN_EMAIL` | Sole administrator email | `jthakre62@gmail.com` |
 | `SUPPORT_EMAIL` | Public support contact | `support@marginly.com` |
 | `FIREBASE_PROJECT_ID` | Firebase Project ID | `scholardesk-ab418` |
@@ -77,16 +77,14 @@ The backend requires the Firebase custom user claim `admin=true` to grant access
 
 ---
 
-## 4. Render Deployment (1-Click Blueprint)
+## 4. Supabase Database and Render Deployment
 
-1. Commit and push your code to GitHub.
-2. Go to [Render Dashboard](https://dashboard.render.com/) > **New +** > **Blueprint**.
-3. Select your repository (`jayy1506/schooldesk`).
-4. Render will parse [`render.yaml`](file:///c:/Users/jthak/OneDrive/Attachments/Desktop/Git%20and%20GitHub%20tutorial/render.yaml) and automatically configure:
-   - `marginly-db`: Managed PostgreSQL database.
-   - `marginly-api`: Dockerized FastAPI service with automatic Alembic migrations on startup.
-   - `marginly-client`: Static Vite site with SPA rewrites.
-5. Click **Apply**.
+1. In the `schooldesk` Supabase project, open **Connect** and copy the **Session pooler** URI (port 5432). This works for Render's IPv4 network. Append `?sslmode=require` and URL-encode any special characters in the database password.
+2. In the Render Blueprint or the `marginly-api` service environment, set `DATABASE_URL` to that URI. Keep it secret; do not put it in `render.yaml`, the frontend, or Git. For local development, put it in the ignored `backend/.env` if you want local requests to use Supabase too.
+3. Deploy `jayy1506/schooldesk` from [Render Dashboard](https://dashboard.render.com/). The backend runs `alembic upgrade head` before starting. This creates the users, requests, payments, files, comments, settings, and audit tables in Supabase with row level security enabled. The existing Firebase login and manual UPI verification continue to use these tables through the backend.
+4. Check the backend `/health` endpoint and submit a test request and payment UTR. Supabase Postgres stores the records; uploaded files and payment screenshots remain in the configured file storage.
+
+The `schooldesk` Supabase project has the seven application tables and Alembic version record. Existing data in a local SQLite or Render database was not copied; export and import it separately before switching production traffic if it must be retained.
 
 ---
 

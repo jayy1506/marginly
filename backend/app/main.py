@@ -16,15 +16,12 @@ import app.models  # ensure models are registered with Base
 
 logger = logging.getLogger("marginly.security")
 
-# Ensure database schema exists immediately on module load
-Base.metadata.create_all(bind=engine)
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure database schema exists
-    Base.metadata.create_all(bind=engine)
-    # Ensure upload directory exists
+    if settings.DATABASE_URL.startswith("sqlite"):
+        Base.metadata.create_all(bind=engine)
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     yield
 
