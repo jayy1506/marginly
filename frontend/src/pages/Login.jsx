@@ -25,7 +25,14 @@ export const Login = () => {
         navigate(from, { replace: true });
       }
     } catch (err) {
-      const detail = err.response?.data?.detail || err.message || 'Authentication failed. Please verify your credentials.';
+      let detail = err.response?.data?.detail;
+      if (!detail) {
+        if (err.message === 'Network Error' || err.code === 'ERR_NETWORK') {
+          detail = 'Unable to reach the Marginly server. Please ensure the backend service is running on http://localhost:8000 (or check your network connection).';
+        } else {
+          detail = err.message || 'Authentication failed. Please verify your credentials.';
+        }
+      }
       setServerError(detail);
     } finally {
       setLoading(false);

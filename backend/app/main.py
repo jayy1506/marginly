@@ -16,6 +16,10 @@ import app.models  # ensure models are registered with Base
 
 logger = logging.getLogger("marginly.security")
 
+# Ensure database schema exists immediately on module load
+Base.metadata.create_all(bind=engine)
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Ensure database schema exists
@@ -63,8 +67,9 @@ app.include_router(payments.router, prefix=settings.API_V1_STR)
 app.include_router(files.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 
-# 5. Production Health Endpoint for Render
+# 5. Production Health Endpoint for Render and local monitoring
 @app.get("/health", tags=["health"])
+@app.get(f"{settings.API_V1_STR}/health", tags=["health"])
 def health_check():
     return {
         "status": "healthy",

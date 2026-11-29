@@ -24,7 +24,14 @@ export const Register = () => {
         navigate('/dashboard');
       }, 2500);
     } catch (err) {
-      const detail = err.response?.data?.detail || err.message || 'Registration failed. Please try again.';
+      let detail = err.response?.data?.detail;
+      if (!detail) {
+        if (err.message === 'Network Error' || err.code === 'ERR_NETWORK') {
+          detail = 'Unable to reach the Marginly server. Please ensure the backend service is running on http://localhost:8000 (or check your network connection).';
+        } else {
+          detail = err.message || 'Registration failed. Please try again.';
+        }
+      }
       setServerError(detail);
     } finally {
       setLoading(false);
