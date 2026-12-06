@@ -149,6 +149,20 @@ The backend requires the Firebase custom user claim `admin=true` to grant access
 
 ---
 
+## 6. Cloudflare Workers Static Assets (Frontend)
+
+The frontend can be deployed to Cloudflare Workers Static Assets using [frontend/wrangler.jsonc](file:///c:/Users/jthak/OneDrive/Attachments/Desktop/marginly/frontend/wrangler.jsonc):
+
+1. Build the production bundle with the Render backend URL:
+   ```bash
+   cd frontend
+   VITE_API_URL="https://marginly-lmkl.onrender.com/api/v1" npm run build
+   npx wrangler deploy
+   ```
+2. On Render (`marginly-api`), ensure `CORS_ORIGIN_REGEX` allows your Cloudflare domain (default in `config.py` allows `*.onrender.com`, `*.workers.dev`, and `*.pages.dev`; add any custom domain to `BACKEND_CORS_ORIGINS`).
+
+---
+
 ## 6. Feature Checklist
 
 - [x] Clean production codebase with Alembic migration versioning.

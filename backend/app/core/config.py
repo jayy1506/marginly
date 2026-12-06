@@ -56,7 +56,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
         "http://127.0.0.1:3000",
     ]
-    CORS_ORIGIN_REGEX: str = r"^https://[a-zA-Z0-9-]+\.onrender\.com$"
+    CORS_ORIGIN_REGEX: str = r"^https://([a-zA-Z0-9-]+\.onrender\.com|[a-zA-Z0-9.-]+\.workers\.dev|[a-zA-Z0-9-]+\.pages\.dev)$"
 
     class Config:
         env_file = ".env"

@@ -6,9 +6,7 @@ const getBaseURL = () => {
     url = `https://${url}`;
   }
   url = url.replace(/\/+$/, '');
-  if (!url.endsWith('/api/v1')) {
-    url = `${url}/api/v1`;
-  }
+  url = url.replace(/(\/api\/v1)+$/, '') + '/api/v1';
   return url;
 };
 
