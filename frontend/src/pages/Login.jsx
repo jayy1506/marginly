@@ -28,7 +28,7 @@ export const Login = () => {
       let detail = err.response?.data?.detail;
       if (!detail) {
         if (err.message === 'Network Error' || err.code === 'ERR_NETWORK') {
-          detail = 'Unable to reach the Marginly server. Please ensure the backend service is running on http://localhost:8000 (or check your network connection).';
+          detail = 'Unable to reach the Marginly server. Please check your network connection and try again.';
         } else {
           detail = err.message || 'Authentication failed. Please verify your credentials.';
         }

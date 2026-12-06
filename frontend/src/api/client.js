@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const getBaseURL = () => {
-  let url = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+  let url = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').trim();
   if (!url.startsWith('http://') && !url.startsWith('https://')) {
     url = `https://${url}`;
   }
