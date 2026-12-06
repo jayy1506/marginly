@@ -105,7 +105,7 @@ docker run -p 8000:8000 --env-file backend/.env marginly-api
 | `SECRET_KEY` | Cryptographic secret for signed tokens | Random 64-char string |
 | `ALGORITHM` | JWT signing algorithm | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime in minutes | `1440` |
-| `DATABASE_URL` | SQLite (local) or Supabase Session pooler URI (prod) | `postgresql://postgres.PROJECT_REF:...@POOLER_HOST:5432/postgres?sslmode=require` |
+| `DATABASE_URL` | SQLite (local) or Supabase Session pooler URI (prod) | `postgresql://postgres.srcvzzrkbalsxacfgywc:[YOUR-PASSWORD]@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require` |
 | `ADMIN_EMAIL` | Sole administrator email | `jthakre62@gmail.com` |
 | `SUPPORT_EMAIL` | Public support contact | `support@marginly.com` |
 | `FIREBASE_PROJECT_ID` | Firebase Project ID | `scholardesk-ab418` |
@@ -142,7 +142,7 @@ The backend requires the Firebase custom user claim `admin=true` to grant access
 
 ## 5. Supabase Database & Render Deployment
 
-1. In your Supabase project, open **Connect** and copy the **Session pooler** URI (port `5432`) for IPv4 compatibility on Render. Append `?sslmode=require` and URL-encode any special characters in the database password.
+1. In your Supabase project (`srcvzzrkbalsxacfgywc`), open **Connect** and copy the **Session pooler** URI (port `5432`, e.g. `postgresql://postgres.srcvzzrkbalsxacfgywc:[YOUR-PASSWORD]@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=require`) for IPv4 compatibility on Render and full Alembic/SQLAlchemy compatibility (prefer port `5432` Session mode over port `6543` Transaction mode). URL-encode any special characters in the database password.
 2. In the Render Blueprint (`render.yaml`) or the `marginly-api` service environment, set `DATABASE_URL` and `FIREBASE_SERVICE_ACCOUNT_JSON`. Do not commit secrets to `render.yaml` or Git.
 3. Deploy from [Render Dashboard](https://dashboard.render.com/). On startup, the container runs `alembic upgrade head` before launching Gunicorn/Uvicorn.
 4. Verify `/health` returns healthy and test submitting a manuscript request and payment UTR.
