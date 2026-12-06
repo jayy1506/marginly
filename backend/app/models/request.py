@@ -20,6 +20,11 @@ class RequestStatus(str, enum.Enum):
     PAYMENT_SUBMITTED = "payment_submitted"
     PAID = "paid"
     DELIVERED = "delivered"
+    REVISION_REQUESTED = "revision_requested"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    REFUND_PENDING = "refund_pending"
+    REFUNDED = "refunded"
 
 class Request(Base):
     __tablename__ = "requests"
@@ -34,6 +39,12 @@ class Request(Base):
     title = Column(String(255), nullable=False)
     original_work_confirmed = Column(Boolean, default=False, nullable=False)
     price = Column(Integer, nullable=True)  # In INR
+    coupon_code = Column(String(40), nullable=True)
+    discount_amount = Column(Integer, default=0, nullable=False)
+    tax_amount = Column(Integer, default=0, nullable=False)
+    invoice_number = Column(String(40), unique=True, nullable=True, index=True)
+    refund_amount = Column(Integer, default=0, nullable=False)
+    refund_reason = Column(Text, nullable=True)
 
     ready_at = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=True)

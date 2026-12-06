@@ -1,22 +1,25 @@
-import os
 import logging
+import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request as FastAPIRequest, status
-from fastapi.responses import JSONResponse
+
+from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
 
+import app.models  # noqa: F401 - ensure models are registered with Base
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import Base, SessionLocal, engine
 from app.core.limiter import limiter
 from app.core.middleware import SecurityHeadersMiddleware
-from app.routers import auth, requests, admin, payments, files
-import app.models  # ensure models are registered with Base
+from app.routers import admin, auth, commercial, files, growth, payments, requests, tools
 
 logger = logging.getLogger("marginly.security")
 
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -24,6 +27,7 @@ async def lifespan(app: FastAPI):
         Base.metadata.create_all(bind=engine)
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -41,20 +45,14 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # 2. Attach OWASP Security Headers Middleware
 app.add_middleware(SecurityHeadersMiddleware)
 
-# 3. CORS Configuration
+# 3. CORS Configuration (strict allowlist + Render preview regex, no wildcard '*')
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:3000",
-        "https://*.onrender.com",
-        "*",  # Permissive fallback for seamless Render preview domains
-    ],
+    allow_origins=settings.BACKEND_CORS_ORIGINS,
+    allow_origin_regex=settings.CORS_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
 
 # 4. Include Versioned API Routers
@@ -63,22 +61,43 @@ app.include_router(requests.router, prefix=settings.API_V1_STR)
 app.include_router(payments.router, prefix=settings.API_V1_STR)
 app.include_router(files.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
+app.include_router(tools.router, prefix=settings.API_V1_STR)
+app.include_router(commercial.router, prefix=settings.API_V1_STR)
+app.include_router(growth.router, prefix=settings.API_V1_STR)
 
-# 5. Production Health Endpoint for Render and local monitoring
+
+# 5. Liveness & Readiness Health Endpoints
 @app.get("/health", tags=["health"])
 @app.get(f"{settings.API_V1_STR}/health", tags=["health"])
+@app.get("/health/live", tags=["health"])
 def health_check():
     return {
         "status": "healthy",
         "service": "Marginly API",
         "version": "1.0.0",
-        "timestamp": os.getenv("RENDER_GIT_COMMIT", "dev")
+        "timestamp": os.getenv("RENDER_GIT_COMMIT", "dev"),
     }
+
+
+@app.get("/health/ready", tags=["health"])
+def readiness_check():
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ready", "database": "connected"}
+    except Exception:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "unavailable", "database": "disconnected"},
+        )
+    finally:
+        db.close()
+
 
 @app.get("/")
 def root():
     return {
         "service": "Marginly Academic Editorial API",
         "docs": f"{settings.API_V1_STR}/docs",
-        "support": settings.SUPPORT_EMAIL
+        "support": settings.SUPPORT_EMAIL,
     }

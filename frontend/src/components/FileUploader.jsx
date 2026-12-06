@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { UploadCloud, File, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { UploadCloud, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { requestsApi } from '../api/requests';
 
-export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['draft', 'photo', 'result'] }) => {
+export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['manuscript', 'formatting_guidelines'] }) => {
   const [dragActive, setDragActive] = useState(false);
-  const [selectedKind, setSelectedKind] = useState('draft');
+  const [selectedKind, setSelectedKind] = useState(allowedKinds[0] || 'manuscript');
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -39,14 +39,17 @@ export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['draf
     setError('');
     setSuccessMsg('');
 
-    if (file.size > 25 * 1024 * 1024) {
-      setError('File size exceeds the 25MB limit.');
+    if (file.size > 20 * 1024 * 1024) {
+      setError('File size exceeds the 20MB limit.');
       return;
     }
 
     setUploading(true);
     try {
-      const uploaded = await requestsApi.uploadFile(requestId, file, selectedKind);
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('kind', selectedKind);
+      const uploaded = await requestsApi.uploadFiles(requestId, formData);
       setSuccessMsg(`"${file.name}" uploaded successfully!`);
       if (onUploadSuccess) onUploadSuccess(uploaded);
     } catch (err) {
@@ -61,7 +64,7 @@ export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['draf
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
           <h4 className="text-sm font-semibold text-slate-800">Upload Research Data or Supporting Files</h4>
-          <p className="text-xs text-slate-500">Formats: PDF, DOCX, TXT, PNG, JPG, ZIP (Max 25MB)</p>
+          <p className="text-xs text-slate-500">Formats: PDF, DOCX, XLSX, CSV, PNG, JPG (Max 20MB)</p>
         </div>
 
         <div className="flex items-center space-x-2">
@@ -73,7 +76,7 @@ export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['draf
           >
             {allowedKinds.map((k) => (
               <option key={k} value={k}>
-                {k.charAt(0).toUpperCase() + k.slice(1)}
+                {k.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
               </option>
             ))}
           </select>
@@ -127,7 +130,7 @@ export const FileUploader = ({ requestId, onUploadSuccess, allowedKinds = ['draf
               <p className="text-xs font-semibold text-slate-700">
                 Drag and drop your file here, or <span className="text-brand-600 underline">browse</span>
               </p>
-              <p className="text-[11px] text-slate-400">Attaching as {selectedKind.toUpperCase()}</p>
+              <p className="text-[11px] text-slate-400">Attaching as {selectedKind.replace('_', ' ').toUpperCase()}</p>
             </>
           )}
         </div>

@@ -1,17 +1,22 @@
-import os
 import json
 import logging
-import requests
+import os
+import time
+
 import firebase_admin
-from firebase_admin import credentials, auth as firebase_auth
-from jose import jwt
+import requests
 from cryptography.x509 import load_pem_x509_certificate
+from firebase_admin import auth as firebase_auth
+from firebase_admin import credentials
+from jose import jwt
+
 from app.core.config import settings
 
 logger = logging.getLogger("marginly.firebase")
 
 _firebase_app = None
-_CERTS_CACHE = {"certs": {}, "expires_at": 0}
+_CERTS_CACHE: dict = {"certs": {}, "expires_at": 0.0}
+
 
 def get_firebase_app():
     global _firebase_app
@@ -33,16 +38,21 @@ def get_firebase_app():
 
     try:
         if cred:
-            _firebase_app = firebase_admin.initialize_app(cred, {
-                "projectId": settings.FIREBASE_PROJECT_ID,
-                "storageBucket": settings.FIREBASE_STORAGE_BUCKET
-            })
+            _firebase_app = firebase_admin.initialize_app(
+                cred,
+                {
+                    "projectId": settings.FIREBASE_PROJECT_ID,
+                    "storageBucket": settings.FIREBASE_STORAGE_BUCKET,
+                },
+            )
             logger.info("Firebase Admin SDK initialized with Service Account credentials.")
         elif not firebase_admin._apps:
-            _firebase_app = firebase_admin.initialize_app(options={
-                "projectId": settings.FIREBASE_PROJECT_ID,
-                "storageBucket": settings.FIREBASE_STORAGE_BUCKET
-            })
+            _firebase_app = firebase_admin.initialize_app(
+                options={
+                    "projectId": settings.FIREBASE_PROJECT_ID,
+                    "storageBucket": settings.FIREBASE_STORAGE_BUCKET,
+                }
+            )
             logger.info("Firebase Admin SDK initialized with default options.")
         else:
             _firebase_app = firebase_admin.get_app()
@@ -51,13 +61,13 @@ def get_firebase_app():
 
     return _firebase_app
 
+
 def verify_token_via_public_keys(id_token: str) -> dict:
-    import time
     now = time.time()
     if not _CERTS_CACHE["certs"] or now >= _CERTS_CACHE["expires_at"]:
         res = requests.get(
             "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com",
-            timeout=10
+            timeout=10,
         )
         res.raise_for_status()
         _CERTS_CACHE["certs"] = res.json()
@@ -77,16 +87,20 @@ def verify_token_via_public_keys(id_token: str) -> dict:
         audience=settings.FIREBASE_PROJECT_ID,
         issuer=f"https://securetoken.google.com/{settings.FIREBASE_PROJECT_ID}",
     )
+    if not payload.get("sub"):
+        raise ValueError("Firebase token missing subject")
     return payload
 
+
 def verify_firebase_id_token(id_token: str) -> dict:
-    """Verifies Firebase ID token using Admin SDK if available, or Google public certs."""
-    get_firebase_app()
-    try:
-        # Prefer Firebase Admin SDK
-        decoded = firebase_auth.verify_id_token(id_token)
-        return decoded
-    except Exception as admin_err:
-        logger.debug(f"Admin SDK token verification fallback: {admin_err}")
-        # Fallback to direct public key verification
-        return verify_token_via_public_keys(id_token)
+    """
+    Verifies Firebase ID token using Admin SDK (with revocation/disablement check)
+    when service account credentials are available, or falls back to Google public keys
+    only when Admin SDK credentials are not configured.
+    """
+    app = get_firebase_app()
+    if app is not None and settings.FIREBASE_SERVICE_ACCOUNT_JSON:
+        # Fail closed on revoked, disabled, expired, or invalid tokens
+        return firebase_auth.verify_id_token(id_token, check_revoked=True, app=app)
+
+    return verify_token_via_public_keys(id_token)

@@ -1,38 +1,55 @@
 import os
-import json
-from datetime import datetime, timedelta
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File as FastAPIFile, Form, Query
-from sqlalchemy.orm import Session
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, File as FastAPIFile, HTTPException, Query, UploadFile, status
 from sqlalchemy import or_
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
 from app.core.deps import get_db, require_admin
-from app.models.user import User
-from app.models.request import Request, RequestStatus, ServiceType
-from app.models.payment import Payment, PaymentStatus
-from app.models.file import File as FileModel, FileKind
+from app.core.sanitizer import sanitize_text
+from app.core.state_machine import validate_status_transition
 from app.models.audit import AuditLog
+from app.models.file import File as FileModel
+from app.models.file import FileKind
+from app.models.payment import Payment, PaymentStatus
+from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
-from app.schemas.request import RequestOut, AdminQuoteRequest, AdminRejectRequest, AdminStatusUpdateRequest
-from app.schemas.payment import PaymentOut, PaymentVerificationRequest
-from app.schemas.audit import AuditLogOut
-from app.schemas.setting import SettingOut, SettingUpdate
+from app.models.user import User
 from app.routers.requests import serialize_request
-from app.services.storage import storage_service
+from app.schemas.audit import AuditLogOut
+from app.schemas.payment import PaymentOut
+from app.schemas.request import AdminQuoteRequest, AdminRejectRequest, RequestOut
+from app.schemas.setting import SettingOut, SettingUpdate
 from app.services.preview import generate_first_page_preview_bytes
+from app.services.storage import storage_service
+from app.services.email import email_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-@router.get("/requests", response_model=List[RequestOut])
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _signed_screenshot_url(payment: Payment, user_id: int) -> str | None:
+    if not payment.screenshot_path:
+        return None
+    token = storage_service.generate_signed_token(payment.id, user_id, expires_minutes=10, purpose="screenshot")
+    return f"/api/v1/payments/screenshot/{payment.id}?token={token}"
+
+
+@router.get("/requests", response_model=list[RequestOut])
 def get_all_requests(
-    status: Optional[RequestStatus] = Query(None),
-    service_type: Optional[ServiceType] = Query(None),
-    search: Optional[str] = Query(None),
+    status: RequestStatus | None = Query(None),
+    service_type: ServiceType | None = Query(None),
+    search: str | None = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    query = db.query(Request)
+    query = db.query(Request).options(joinedload(Request.files), joinedload(Request.payment))
     if status:
         query = query.filter(Request.status == status)
     if service_type:
@@ -47,8 +64,9 @@ def get_all_requests(
                 User.name.ilike(search_fmt),
             )
         )
-    requests = query.order_by(Request.created_at.desc()).all()
-    return [serialize_request(r, db) for r in requests]
+    requests_list = query.order_by(Request.created_at.desc()).offset(skip).limit(limit).all()
+    return [serialize_request(r, db) for r in requests_list]
+
 
 @router.get("/requests/{id}")
 def get_admin_request_detail(
@@ -56,11 +74,16 @@ def get_admin_request_detail(
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    req = db.query(Request).filter(Request.id == id).first()
+    req = (
+        db.query(Request)
+        .options(joinedload(Request.files), joinedload(Request.payment), joinedload(Request.user))
+        .filter(Request.id == id)
+        .first()
+    )
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    files = db.query(FileModel).filter(FileModel.request_id == req.id).all()
+    files = list(req.files)
     payment = req.payment
     audit_logs = db.query(AuditLog).filter(AuditLog.request_id == req.id).order_by(AuditLog.created_at.desc()).all()
 
@@ -77,8 +100,9 @@ def get_admin_request_detail(
                 "filename": f.filename,
                 "file_kind": f.file_kind,
                 "size_bytes": f.size_bytes,
-                "download_url": storage_service.generate_signed_download_url(f.id, admin_user.id)
-            } for f in files
+                "download_url": storage_service.generate_signed_download_url(f.id, admin_user.id),
+            }
+            for f in files
         ],
         "payment": {
             "id": payment.id,
@@ -86,10 +110,12 @@ def get_admin_request_detail(
             "amount": payment.amount,
             "status": payment.status,
             "rejection_reason": payment.rejection_reason,
-            "screenshot_url": f"/api/v1/payments/screenshot/{payment.id}" if payment.screenshot_path else None,
+            "screenshot_url": _signed_screenshot_url(payment, admin_user.id),
             "created_at": payment.created_at,
             "verified_at": payment.verified_at,
-        } if payment else None,
+        }
+        if payment
+        else None,
         "audit_logs": [
             {
                 "id": a.id,
@@ -97,9 +123,11 @@ def get_admin_request_detail(
                 "action": a.action,
                 "details": a.details,
                 "created_at": a.created_at,
-            } for a in audit_logs
-        ]
+            }
+            for a in audit_logs
+        ],
     }
+
 
 @router.post("/requests/{id}/approve", response_model=RequestOut)
 def approve_request(
@@ -111,15 +139,11 @@ def approve_request(
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    if req.status != RequestStatus.SUBMITTED:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Cannot approve from status '{req.status.value}'")
+    target_status = RequestStatus.QUOTED if (req.price and req.price > 0) else RequestStatus.APPROVED
+    validate_status_transition(req.status, target_status)
 
-    req.status = RequestStatus.APPROVED
-    # Auto-quote fixed tracks (Article, Journal)
-    if req.price and req.price > 0:
-        req.status = RequestStatus.QUOTED
-
-    req.ready_at = datetime.utcnow() + timedelta(hours=24)  # Ready in ~24 hours notice
+    req.status = target_status
+    req.ready_at = _utcnow_naive() + timedelta(hours=24)
 
     audit = AuditLog(
         admin_email=admin_user.email,
@@ -132,6 +156,7 @@ def approve_request(
     db.refresh(req)
     return serialize_request(req, db)
 
+
 @router.post("/requests/{id}/reject", response_model=RequestOut)
 def reject_request(
     id: int,
@@ -143,19 +168,23 @@ def reject_request(
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
+    validate_status_transition(req.status, RequestStatus.REJECTED)
+
+    reason_clean = sanitize_text(payload.reason) or payload.reason.strip()
     req.status = RequestStatus.REJECTED
-    req.rejection_reason = payload.reason.strip()
+    req.rejection_reason = reason_clean
 
     audit = AuditLog(
         admin_email=admin_user.email,
         request_id=req.id,
         action="REJECT_REQUEST",
-        details=f"Rejected request. Reason: {payload.reason.strip()}",
+        details=f"Rejected request. Reason: {reason_clean}",
     )
     db.add(audit)
     db.commit()
     db.refresh(req)
     return serialize_request(req, db)
+
 
 @router.post("/requests/{id}/quote", response_model=RequestOut)
 def set_request_quote(
@@ -168,9 +197,11 @@ def set_request_quote(
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
+    validate_status_transition(req.status, RequestStatus.QUOTED)
+
     req.price = payload.price
     if payload.deadline:
-        req.deadline = payload.deadline.strip()
+        req.deadline = sanitize_text(payload.deadline) or payload.deadline.strip()
     req.status = RequestStatus.QUOTED
 
     audit = AuditLog(
@@ -184,6 +215,7 @@ def set_request_quote(
     db.refresh(req)
     return serialize_request(req, db)
 
+
 @router.post("/requests/{id}/in-progress", response_model=RequestOut)
 def mark_in_progress(
     id: int,
@@ -193,6 +225,8 @@ def mark_in_progress(
     req = db.query(Request).filter(Request.id == id).first()
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+
+    validate_status_transition(req.status, RequestStatus.IN_PROGRESS)
 
     req.status = RequestStatus.IN_PROGRESS
     audit = AuditLog(
@@ -205,6 +239,7 @@ def mark_in_progress(
     db.commit()
     db.refresh(req)
     return serialize_request(req, db)
+
 
 @router.post("/requests/{id}/deliverables", response_model=RequestOut)
 def upload_deliverables(
@@ -222,99 +257,127 @@ def upload_deliverables(
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    # 1. Save PDF deliverable
-    orig_pdf, rel_pdf, size_pdf, mime_pdf = storage_service.validate_and_save(
-        pdf_file, subfolder=f"deliverables/{req.id}"
-    )
-    db_pdf = FileModel(
-        request_id=req.id,
-        user_id=admin_user.id,
-        filename=orig_pdf,
-        stored_path=rel_pdf,
-        file_kind=FileKind.DELIVERABLE_PDF,
-        mime_type=mime_pdf,
-        size_bytes=size_pdf,
-    )
-    db.add(db_pdf)
+    validate_status_transition(req.status, RequestStatus.READY)
+    if not req.price or req.price <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A price quote must be set before uploading deliverables.",
+        )
 
-    # 2. Save DOCX deliverable
-    orig_docx, rel_docx, size_docx, mime_docx = storage_service.validate_and_save(
-        docx_file, subfolder=f"deliverables/{req.id}"
-    )
-    db_docx = FileModel(
-        request_id=req.id,
-        user_id=admin_user.id,
-        filename=orig_docx,
-        stored_path=rel_docx,
-        file_kind=FileKind.DELIVERABLE_DOCX,
-        mime_type=mime_docx,
-        size_bytes=size_docx,
-    )
-    db.add(db_docx)
+    rel_pdf = rel_docx = rel_preview = None
+    try:
+        orig_pdf, rel_pdf, size_pdf, mime_pdf = storage_service.validate_and_save(
+            pdf_file,
+            subfolder=f"deliverables/{req.id}",
+            allowed_extensions=["pdf"],
+        )
+        orig_docx, rel_docx, size_docx, mime_docx = storage_service.validate_and_save(
+            docx_file,
+            subfolder=f"deliverables/{req.id}",
+            allowed_extensions=["docx"],
+        )
 
-    # 3. Generate server-side watermarked first-page preview from PDF in memory
-    pdf_bytes = storage_service.read_bytes(rel_pdf)
-    preview_bytes = generate_first_page_preview_bytes(pdf_bytes)
-    preview_filename = f"preview_{os.path.basename(rel_pdf)}"
-    rel_preview = storage_service.save_bytes(
-        preview_bytes,
-        preview_filename,
-        subfolder=f"deliverables/{req.id}",
-        mime_type="application/pdf",
-    )
+        pdf_bytes = storage_service.read_bytes(rel_pdf)
+        try:
+            preview_bytes = generate_first_page_preview_bytes(pdf_bytes)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    db_preview = FileModel(
-        request_id=req.id,
-        user_id=admin_user.id,
-        filename=f"Preview_{orig_pdf}",
-        stored_path=rel_preview,
-        file_kind=FileKind.PREVIEW_WATERMARKED_PDF,
-        mime_type="application/pdf",
-        size_bytes=len(preview_bytes),
-    )
-    db.add(db_preview)
+        preview_filename = f"preview_{os.path.basename(rel_pdf)}"
+        rel_preview = storage_service.save_bytes(
+            preview_bytes,
+            preview_filename,
+            subfolder=f"deliverables/{req.id}",
+            mime_type="application/pdf",
+        )
 
-    # 4. State Machine Transition: in_progress -> ready
-    req.status = RequestStatus.READY
-    req.ready_at = datetime.utcnow()
-    req.expires_at = datetime.utcnow() + timedelta(days=settings.READY_REQUEST_EXPIRY_DAYS)
+        db.add(
+            FileModel(
+                request_id=req.id,
+                user_id=admin_user.id,
+                filename=orig_pdf,
+                stored_path=rel_pdf,
+                file_kind=FileKind.DELIVERABLE_PDF,
+                mime_type=mime_pdf,
+                size_bytes=size_pdf,
+            )
+        )
+        db.add(
+            FileModel(
+                request_id=req.id,
+                user_id=admin_user.id,
+                filename=orig_docx,
+                stored_path=rel_docx,
+                file_kind=FileKind.DELIVERABLE_DOCX,
+                mime_type=mime_docx,
+                size_bytes=size_docx,
+            )
+        )
+        db.add(
+            FileModel(
+                request_id=req.id,
+                user_id=admin_user.id,
+                filename=f"Preview_{orig_pdf}",
+                stored_path=rel_preview,
+                file_kind=FileKind.PREVIEW_WATERMARKED_PDF,
+                mime_type="application/pdf",
+                size_bytes=len(preview_bytes),
+            )
+        )
 
-    audit = AuditLog(
-        admin_email=admin_user.email,
-        request_id=req.id,
-        action="UPLOAD_DELIVERABLES",
-        details=f"Uploaded final PDF & DOCX. Generated Page-1 preview. Status set to ready (Expires: {req.expires_at.date()})",
-    )
-    db.add(audit)
-    db.commit()
-    db.refresh(req)
+        expiry_setting = db.query(SystemSetting).filter(SystemSetting.key == "ready_expiry_days").first()
+        expiry_days = int(expiry_setting.value) if expiry_setting else settings.READY_REQUEST_EXPIRY_DAYS
+
+        req.status = RequestStatus.READY
+        req.ready_at = _utcnow_naive()
+        req.expires_at = _utcnow_naive() + timedelta(days=expiry_days)
+
+        audit = AuditLog(
+            admin_email=admin_user.email,
+            request_id=req.id,
+            action="UPLOAD_DELIVERABLES",
+            details=f"Uploaded final PDF & DOCX. Generated Page-1 preview. Status set to ready (Expires: {req.expires_at.date()})",
+        )
+        db.add(audit)
+        db.commit()
+        db.refresh(req)
+    except Exception:
+        db.rollback()
+        for path in (rel_pdf, rel_docx, rel_preview):
+            if path:
+                storage_service.delete_file(path)
+        raise
 
     return serialize_request(req, db)
 
-@router.get("/payments", response_model=List[PaymentOut])
+
+@router.get("/payments", response_model=list[PaymentOut])
 def get_payment_queue(
-    status: Optional[PaymentStatus] = Query(None),
+    status: PaymentStatus | None = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
     query = db.query(Payment)
     if status:
         query = query.filter(Payment.status == status)
-    payments = query.order_by(Payment.created_at.desc()).all()
-    results = []
-    for p in payments:
-        results.append(PaymentOut(
+    payments = query.order_by(Payment.created_at.desc()).offset(skip).limit(limit).all()
+    return [
+        PaymentOut(
             id=p.id,
             request_id=p.request_id,
             utr=p.utr,
             amount=p.amount,
-            screenshot_url=f"/api/v1/payments/screenshot/{p.id}" if p.screenshot_path else None,
+            screenshot_url=_signed_screenshot_url(p, admin_user.id),
             status=p.status,
             rejection_reason=p.rejection_reason,
             verified_at=p.verified_at,
             created_at=p.created_at,
-        ))
-    return results
+        )
+        for p in payments
+    ]
+
 
 @router.post("/payments/{id}/verify", response_model=PaymentOut)
 def verify_payment(
@@ -322,16 +385,32 @@ def verify_payment(
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    payment = db.query(Payment).filter(Payment.id == id).first()
+    pay_query = db.query(Payment).filter(Payment.id == id)
+    if db.bind and db.bind.dialect.name == "postgresql":
+        pay_query = pay_query.with_for_update()
+    payment = pay_query.first()
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
 
-    req = payment.request
-    payment.status = PaymentStatus.VERIFIED
-    payment.verified_at = datetime.utcnow()
+    if payment.status != PaymentStatus.SUBMITTED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot verify payment in '{payment.status.value}' state.",
+        )
 
-    # State Machine Transition: payment_submitted -> paid -> delivered
+    req = payment.request
+    validate_status_transition(req.status, RequestStatus.PAID)
+    if req.price is None or payment.amount != req.price:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Payment amount does not match quoted order price.",
+        )
+
+    payment.status = PaymentStatus.VERIFIED
+    payment.verified_at = _utcnow_naive()
     req.status = RequestStatus.PAID
+    if not req.invoice_number:
+        req.invoice_number = f"INV-{req.order_ref}"
 
     audit = AuditLog(
         admin_email=admin_user.email,
@@ -340,6 +419,8 @@ def verify_payment(
         details=f"Admin verified UTR {payment.utr} for ₹{payment.amount}. Deliverables unlocked.",
     )
     db.add(audit)
+    if req.user:
+        email_service.notify_payment_confirmed(req.user.email, req.title, req.id, payment.amount, db=db, user_id=req.user.id)
     db.commit()
     db.refresh(payment)
 
@@ -348,12 +429,13 @@ def verify_payment(
         request_id=payment.request_id,
         utr=payment.utr,
         amount=payment.amount,
-        screenshot_url=f"/api/v1/payments/screenshot/{payment.id}" if payment.screenshot_path else None,
+        screenshot_url=_signed_screenshot_url(payment, admin_user.id),
         status=payment.status,
         rejection_reason=payment.rejection_reason,
         verified_at=payment.verified_at,
         created_at=payment.created_at,
     )
+
 
 @router.post("/payments/{id}/reject", response_model=PaymentOut)
 def reject_payment(
@@ -362,24 +444,39 @@ def reject_payment(
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    payment = db.query(Payment).filter(Payment.id == id).first()
+    pay_query = db.query(Payment).filter(Payment.id == id)
+    if db.bind and db.bind.dialect.name == "postgresql":
+        pay_query = pay_query.with_for_update()
+    payment = pay_query.first()
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
 
-    payment.status = PaymentStatus.REJECTED
-    payment.rejection_reason = payload.reason.strip()
+    if payment.status != PaymentStatus.SUBMITTED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot reject payment in '{payment.status.value}' state.",
+        )
 
-    # Return request status to ready so user can re-submit
     req = payment.request
+    validate_status_transition(req.status, RequestStatus.READY)
+
+    rejected_utr = payment.utr
+    reason_clean = sanitize_text(payload.reason) or payload.reason.strip()
+    payment.status = PaymentStatus.REJECTED
+    # Free the 12-digit UTR so accidental/malicious claims cannot permanently block legitimate users
+    payment.utr = f"R{payment.id:011d}"[:12]
+    payment.rejection_reason = f"[UTR {rejected_utr}] {reason_clean}"
     req.status = RequestStatus.READY
 
     audit = AuditLog(
         admin_email=admin_user.email,
         request_id=req.id,
         action="REJECT_PAYMENT",
-        details=f"Admin rejected payment UTR {payment.utr}. Reason: {payload.reason.strip()}",
+        details=f"Admin rejected payment UTR {rejected_utr}. Reason: {reason_clean}",
     )
     db.add(audit)
+    if req.user:
+        email_service.notify_payment_rejected(req.user.email, req.title, req.id, reason_clean, db=db, user_id=req.user.id)
     db.commit()
     db.refresh(payment)
 
@@ -388,20 +485,23 @@ def reject_payment(
         request_id=payment.request_id,
         utr=payment.utr,
         amount=payment.amount,
-        screenshot_url=f"/api/v1/payments/screenshot/{payment.id}" if payment.screenshot_path else None,
+        screenshot_url=_signed_screenshot_url(payment, admin_user.id),
         status=payment.status,
         rejection_reason=payment.rejection_reason,
         verified_at=payment.verified_at,
         created_at=payment.created_at,
     )
 
-@router.get("/audit-logs", response_model=List[AuditLogOut])
+
+@router.get("/audit-logs", response_model=list[AuditLogOut])
 def get_audit_logs(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=500),
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(200).all()
-    return logs
+    return db.query(AuditLog).order_by(AuditLog.created_at.desc()).offset(skip).limit(limit).all()
+
 
 @router.get("/settings", response_model=SettingOut)
 def get_settings(
@@ -416,8 +516,9 @@ def get_settings(
         upi_id=upi_id.value if upi_id else settings.DEFAULT_UPI_ID,
         upi_qr_url=qr_url.value if qr_url else "/payment-qr.jpg",
         ready_expiry_days=int(expiry.value) if expiry else settings.READY_REQUEST_EXPIRY_DAYS,
-        updated_at=datetime.utcnow()
+        updated_at=_utcnow_naive(),
     )
+
 
 @router.put("/settings", response_model=SettingOut)
 def update_settings(
@@ -452,12 +553,13 @@ def update_settings(
     audit = AuditLog(
         admin_email=admin_user.email,
         action="UPDATE_SETTINGS",
-        details=f"Updated system settings: {payload.model_dump(exclude_unset=True)}"
+        details=f"Updated system settings: {payload.model_dump(exclude_unset=True)}",
     )
     db.add(audit)
     db.commit()
 
     return get_settings(db, admin_user)
+
 
 @router.post("/settings/qr-upload")
 def upload_qr_image(
@@ -465,8 +567,11 @@ def upload_qr_image(
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    orig, rel, size, mime = storage_service.validate_and_save(file, subfolder="settings")
-    # Update system_settings
+    orig, rel, size, mime = storage_service.validate_and_save(
+        file,
+        subfolder="settings",
+        allowed_extensions=["png", "jpg", "jpeg"],
+    )
     s = db.query(SystemSetting).filter(SystemSetting.key == "upi_qr_url").first()
     new_url = f"/api/v1/files/public/{os.path.basename(rel)}"
     if not s:

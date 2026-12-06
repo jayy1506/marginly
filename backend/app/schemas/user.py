@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel, EmailStr
+
+from pydantic import BaseModel, EmailStr, Field
+
 
 class UserOut(BaseModel):
     id: int
@@ -14,29 +15,41 @@ class UserOut(BaseModel):
     class Config:
         from_attributes = True
 
+
 class Token(BaseModel):
     access_token: str
+    refresh_token: str | None = None
     token_type: str = "bearer"
     user: UserOut
 
+
 class TokenPayload(BaseModel):
-    sub: Optional[str] = None
-    role: Optional[str] = None
+    sub: str | None = None
+    role: str | None = None
+
 
 class FirebaseLoginRequest(BaseModel):
     id_token: str
 
+
 class UserLoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=1, max_length=128)
+
 
 class UserRegisterRequest(BaseModel):
-    name: str
+    name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=8, max_length=128)
+
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
+
 class GoogleAuthRequest(BaseModel):
     id_token: str
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=10)

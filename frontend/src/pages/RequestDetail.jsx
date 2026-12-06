@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { requestsApi } from '../api/requests';
 import { paymentsApi } from '../api/payments';
+import { resolveApiUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { 
   FileText, 
@@ -198,13 +199,16 @@ export const RequestDetail = () => {
         </div>
       )}
 
-      {/* Ready within ~24 hours Notice */}
+      {/* Turnaround Notice */}
       {['approved', 'quoted', 'in_progress'].includes(request.status) && (
         <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 flex items-center space-x-3">
           <Clock className="w-5 h-5 text-blue-600 flex-shrink-0" />
           <div className="text-xs">
             <span className="font-bold">Turnaround in Progress: </span>
-            <span>Your manuscript is being reviewed and edited by the Marginly academic team. Standard turnaround is within ~24 hours.</span>
+            <span>
+              Your manuscript is being reviewed and edited by the Marginly academic team.
+              {request.deadline ? ` Target deadline: ${request.deadline}.` : ' Delivery timeline will be confirmed shortly.'}
+            </span>
           </div>
         </div>
       )}
@@ -222,11 +226,11 @@ export const RequestDetail = () => {
                 Scan the UPI QR code, pay the exact fee of ₹{paymentInfo.price}, and submit your 12-digit UTR.
               </p>
             </div>
-            {request.has_preview && (
+            {request.has_preview && paymentInfo.preview_url && (
               <a
-                href={requestsApi.getPreviewUrl(request.id)}
+                href={resolveApiUrl(paymentInfo.preview_url)}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex items-center space-x-2 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold border border-indigo-200 transition"
               >
                 <Eye className="w-4 h-4 text-indigo-600" />
@@ -240,7 +244,7 @@ export const RequestDetail = () => {
             <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 text-center">
               <p className="text-xs font-bold uppercase text-slate-500 tracking-wider mb-2">Scan with Any UPI App</p>
               <img
-                src={paymentInfo.qr_url}
+                src={resolveApiUrl(paymentInfo.qr_url)}
                 alt="Marginly UPI Payment QR"
                 className="w-48 h-48 mx-auto rounded-lg shadow-sm border border-slate-300 object-contain bg-white p-2"
               />
@@ -326,7 +330,7 @@ export const RequestDetail = () => {
               deliverables.map((deliv) => (
                 <a
                   key={deliv.file_id}
-                  href={deliv.download_url}
+                  href={resolveApiUrl(deliv.download_url)}
                   className="flex items-center justify-between p-4 bg-white rounded-xl border border-emerald-300 hover:border-emerald-500 shadow-sm transition group"
                 >
                   <div className="flex items-center space-x-3">

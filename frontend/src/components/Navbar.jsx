@@ -31,8 +31,17 @@ export const Navbar = () => {
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-6">
-            <Link to="/" className="text-slate-600 hover:text-brand-600 text-xs font-semibold uppercase tracking-wider transition">
-              Services & Pricing
+            <Link to="/services" className="text-slate-600 hover:text-brand-600 text-xs font-semibold uppercase tracking-wider transition">
+              Services
+            </Link>
+            <Link to="/tools" className="text-slate-600 hover:text-brand-600 text-xs font-semibold uppercase tracking-wider transition">
+              Free Tools
+            </Link>
+            <Link to="/resources" className="text-slate-600 hover:text-brand-600 text-xs font-semibold uppercase tracking-wider transition">
+              Resources
+            </Link>
+            <Link to="/institutional" className="text-slate-600 hover:text-brand-600 text-xs font-semibold uppercase tracking-wider transition">
+              Institutions
             </Link>
 
             {user ? (

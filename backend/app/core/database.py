@@ -1,6 +1,6 @@
-import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
+
 from app.core.config import settings
 
 db_url = settings.DATABASE_URL
@@ -9,17 +9,19 @@ db_url = settings.DATABASE_URL
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
 
-engine_kwargs = {}
+engine_kwargs: dict = {}
 
 if db_url.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
 else:
-    engine_kwargs.update({
-        "pool_size": 2,
-        "max_overflow": 3,
-        "pool_pre_ping": True, # Automatically reconnects dropped or idle connections
-        "pool_recycle": 300,   # Recycle connections every 5 minutes
-    })
+    engine_kwargs.update(
+        {
+            "pool_size": 2,
+            "max_overflow": 3,
+            "pool_pre_ping": True,
+            "pool_recycle": 300,
+        }
+    )
 
 engine = create_engine(db_url, **engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../api/admin';
+import { resolveApiUrl } from '../api/client';
 import {
   Shield,
   Search,
@@ -503,9 +504,9 @@ export const AdminDashboard = () => {
                       <td className="px-4 py-3">
                         {p.screenshot_url ? (
                           <a
-                            href={p.screenshot_url}
+                            href={resolveApiUrl(p.screenshot_url)}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center space-x-1 text-purple-700 font-semibold hover:underline"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -634,7 +635,7 @@ export const AdminDashboard = () => {
           <div className="pt-4 border-t border-slate-100 space-y-3">
             <h4 className="text-xs font-bold uppercase text-slate-600 tracking-wider">Replace Payment QR Code Image</h4>
             <div className="flex items-center space-x-4">
-              <img src={settingsData.upi_qr_url} alt="Current QR" className="w-24 h-24 rounded border p-1 object-contain" />
+              <img src={resolveApiUrl(settingsData.upi_qr_url)} alt="Current QR" className="w-24 h-24 rounded border p-1 object-contain" />
               <div>
                 <input
                   type="file"

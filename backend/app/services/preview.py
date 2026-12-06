@@ -1,8 +1,11 @@
 import io
 import os
+
 from pypdf import PdfReader, PdfWriter
-from reportlab.pdfgen import canvas
+from pypdf.errors import FileNotDecryptedError, PdfReadError
 from reportlab.lib import colors
+from reportlab.pdfgen import canvas
+
 
 def create_watermark_overlay(width: float, height: float) -> io.BytesIO:
     """Generates a transparent PDF overlay with diagonal watermarks and warnings."""
@@ -12,8 +15,16 @@ def create_watermark_overlay(width: float, height: float) -> io.BytesIO:
     # Top & Bottom Warning Banners
     can.setFillColor(colors.HexColor("#DC2626"))
     can.setFont("Helvetica-Bold", 10)
-    can.drawCentredString(width / 2.0, height - 25, "MARGINLY — CONFIDENTIAL FIRST-PAGE PREVIEW ONLY — NOT FULL DELIVERABLE")
-    can.drawCentredString(width / 2.0, 20, "FULL PDF & DOCX UNLOCKED AUTOMATICALLY UPON PAYMENT VERIFICATION")
+    can.drawCentredString(
+        width / 2.0,
+        height - 25,
+        "MARGINLY — CONFIDENTIAL FIRST-PAGE PREVIEW ONLY — NOT FULL DELIVERABLE",
+    )
+    can.drawCentredString(
+        width / 2.0,
+        20,
+        "FULL PDF & DOCX UNLOCKED AUTOMATICALLY UPON PAYMENT VERIFICATION",
+    )
 
     # Diagonal Big Watermarks
     can.saveState()
@@ -32,16 +43,34 @@ def create_watermark_overlay(width: float, height: float) -> io.BytesIO:
     packet.seek(0)
     return packet
 
+
 def generate_first_page_preview_bytes(pdf_bytes: bytes) -> bytes:
     """
-    Extracts the first page from PDF bytes in memory, stamps it with an indelible
-    Marginly preview watermark, and returns the watermarked PDF bytes.
+    Extracts the first page from PDF bytes in memory, strips annotations and
+    document metadata, stamps it with an indelible Marginly preview watermark,
+    and returns the watermarked PDF bytes.
     """
-    reader = PdfReader(io.BytesIO(pdf_bytes))
-    if len(reader.pages) == 0:
-        raise ValueError("Source PDF has no pages")
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+    except (PdfReadError, Exception) as exc:
+        raise ValueError(f"Invalid or corrupted PDF file: {exc}") from exc
+
+    if reader.is_encrypted:
+        raise ValueError("Password-protected or encrypted PDFs are not supported.")
+
+    try:
+        num_pages = len(reader.pages)
+    except FileNotDecryptedError as exc:
+        raise ValueError("Password-protected or encrypted PDFs are not supported.") from exc
+
+    if num_pages == 0:
+        raise ValueError("Source PDF has no pages.")
 
     first_page = reader.pages[0]
+    # Strip interactive annotations (links, embedded scripts, hidden comments)
+    if "/Annots" in first_page:
+        del first_page["/Annots"]
+
     box = first_page.mediabox
     width = float(box.width)
     height = float(box.height)
@@ -54,11 +83,14 @@ def generate_first_page_preview_bytes(pdf_bytes: bytes) -> bytes:
 
     writer = PdfWriter()
     writer.add_page(first_page)
+    # Strip original author/producer metadata from preview
+    writer.add_metadata({"/Producer": "Marginly Preview Engine", "/Title": "Marginly Preview"})
 
     output_stream = io.BytesIO()
     writer.write(output_stream)
     output_stream.seek(0)
     return output_stream.read()
+
 
 def generate_first_page_preview(input_pdf_path: str, output_preview_path: str) -> str:
     """File-path wrapper for backward compatibility."""

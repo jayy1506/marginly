@@ -1,9 +1,15 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Home } from './pages/Home';
+import { AcademicTools } from './pages/AcademicTools';
+import { ServicesCatalog } from './pages/ServicesCatalog';
+import { Onboarding } from './pages/Onboarding';
+import { Resources } from './pages/Resources';
+import { Institutional } from './pages/Institutional';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { ForgotPassword } from './pages/ForgotPassword';
@@ -19,7 +25,8 @@ import { Contact } from './pages/Contact';
 
 export function App() {
   return (
-    <AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
       <Router>
         <div className="min-h-screen flex flex-col bg-slate-50 font-sans text-slate-900 antialiased">
           <Navbar />
@@ -27,6 +34,13 @@ export function App() {
             <Routes>
               {/* Public Marketing & Information Routes */}
               <Route path="/" element={<Home />} />
+              <Route path="/tools" element={<AcademicTools />} />
+              <Route path="/services" element={<ServicesCatalog />} />
+              <Route path="/services/:slug" element={<ServicesCatalog />} />
+              <Route path="/onboarding" element={<Onboarding />} />
+              <Route path="/resources" element={<Resources />} />
+              <Route path="/resources/:slug" element={<Resources />} />
+              <Route path="/institutional" element={<Institutional />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -86,7 +100,8 @@ export function App() {
           </main>
         </div>
       </Router>
-    </AuthProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 

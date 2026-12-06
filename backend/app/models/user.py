@@ -17,6 +17,9 @@ class User(Base):
     name = Column(String(100), nullable=False)
     role = Column(SQLEnum(UserRole), default=UserRole.USER, nullable=False)
     email_verified = Column(Boolean, default=False, nullable=False)
+    marketing_consent = Column(Boolean, default=False, nullable=False)
+    referral_code = Column(String(32), unique=True, nullable=True, index=True)
+    is_deleted = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 

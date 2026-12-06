@@ -12,14 +12,23 @@ const getBaseURL = () => {
   return url;
 };
 
+export const API_BASE_URL = getBaseURL();
+export const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1$/, '');
+
+export const resolveApiUrl = (path) => {
+  if (!path) return '';
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  if (path.startsWith('/api/')) return `${API_ORIGIN}${path}`;
+  return path;
+};
+
 const api = axios.create({
-  baseURL: getBaseURL(),
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Interceptor to attach Authorization Bearer session token
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('marginly_token') || localStorage.getItem('scholardesk_token');
@@ -31,7 +40,6 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Interceptor to handle unauthorized / token expiry
 api.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -39,6 +47,7 @@ api.interceptors.response.use(
       const currentPath = window.location.pathname;
       if (currentPath !== '/login' && currentPath !== '/register' && currentPath !== '/') {
         localStorage.removeItem('marginly_token');
+        localStorage.removeItem('marginly_refresh_token');
         localStorage.removeItem('scholardesk_token');
         window.location.href = '/login?expired=1';
       }

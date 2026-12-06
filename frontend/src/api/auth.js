@@ -35,4 +35,9 @@ export const authApi = {
     const res = await api.post('/auth/sync');
     return res.data;
   },
+
+  logout: async () => {
+    const res = await api.post('/auth/logout');
+    return res.data;
+  },
 };

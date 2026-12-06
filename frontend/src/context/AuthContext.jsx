@@ -55,7 +55,13 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Best-effort server revocation
+    }
     localStorage.removeItem('marginly_token');
+    localStorage.removeItem('marginly_refresh_token');
     localStorage.removeItem('scholardesk_token');
     setUser(null);
   };

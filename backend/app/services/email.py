@@ -1,94 +1,127 @@
 import logging
-from app.core.config import settings
+import os
+import smtplib
+from email.message import EmailMessage
 
-logger = logging.getLogger("scholardesk.notifications")
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.models.commercial import Notification
+
+logger = logging.getLogger("marginly.notifications")
+
 
 class EmailService:
     """
-    Email notification dispatcher.
-    Logs structured notifications in development, and dispatches via SMTP when configured.
+    Branded email & in-app notification dispatcher with idempotency controls.
+    Uses SMTP when SMTP_HOST is configured; always persists in-app notifications when db+user_id are provided.
+    Never logs manuscript contents or sensitive tokens.
     """
-    def send_notification(self, recipient_email: str, subject: str, message_body: str):
-        logger.info(
-            "\n" + "=" * 60 + "\n"
-            f"[ScholarDesk Email Notification]\n"
-            f"To: {recipient_email}\n"
-            f"From: {settings.EMAILS_FROM_NAME} <{settings.EMAILS_FROM_EMAIL}>\n"
-            f"Subject: {subject}\n"
-            f"Content:\n{message_body}\n"
-            + "=" * 60
-        )
-        print(f"📧 [Email Dispatched to {recipient_email}] Subject: {subject}")
 
-    def notify_request_received(self, email: str, request_title: str, request_id: int):
-        subject = f"[ScholarDesk] Request #{request_id} Received - Under Academic Review"
-        body = (
-            f"Dear Author,\n\n"
-            f"Thank you for submitting your work '{request_title}' (Request #{request_id}) to ScholarDesk.\n"
-            f"Our editorial team is currently conducting a preliminary assessment.\n\n"
-            f"You will receive an update once the review is accepted and pricing is finalized.\n\n"
-            f"Best regards,\n"
-            f"ScholarDesk Editorial & Review Team"
+    def _render_html(self, title: str, body_text: str) -> str:
+        paragraphs = "".join(f"<p style='margin:0 0 12px;color:#334155;font-size:14px;line-height:1.6'>{line}</p>" for line in body_text.split("\n\n") if line.strip())
+        return (
+            "<!doctype html><html><body style='font-family:Inter,Arial,sans-serif;background:#f8fafc;padding:24px'>"
+            "<div style='max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:28px'>"
+            "<div style='font-size:18px;font-weight:800;color:#0f172a;margin-bottom:16px'>Margin<span style='color:#2563eb'>ly</span></div>"
+            f"<h2 style='font-size:16px;color:#0f172a;margin:0 0 14px'>{title}</h2>"
+            f"{paragraphs}"
+            "<hr style='border:none;border-top:1px solid #e2e8f0;margin:20px 0'/>"
+            f"<p style='font-size:11px;color:#64748b;margin:0'>Marginly Academic Editorial Team • {settings.SUPPORT_EMAIL}</p>"
+            "</div></body></html>"
         )
-        self.send_notification(email, subject, body)
 
-    def notify_request_accepted(self, email: str, request_title: str, request_id: int):
-        subject = f"[ScholarDesk] Request #{request_id} Accepted for Editorial Review"
-        body = (
-            f"Dear Author,\n\n"
-            f"We are pleased to inform you that your submission '{request_title}' (Request #{request_id}) "
-            f"has been accepted for review by our academic specialists.\n\n"
-            f"Log in to your ScholarDesk dashboard to check your review timeline.\n\n"
-            f"Best regards,\n"
-            f"ScholarDesk Editorial & Review Team"
-        )
-        self.send_notification(email, subject, body)
+    def send_notification(
+        self,
+        recipient_email: str,
+        subject: str,
+        message_body: str,
+        db: Session | None = None,
+        user_id: int | None = None,
+        kind: str = "info",
+        idempotency_key: str | None = None,
+    ) -> bool:
+        if db is not None and user_id is not None:
+            if idempotency_key:
+                existing = db.query(Notification).filter(Notification.idempotency_key == idempotency_key).first()
+                if existing:
+                    return False
+            db.add(
+                Notification(
+                    user_id=user_id,
+                    title=subject[:200],
+                    message=message_body,
+                    kind=kind,
+                    idempotency_key=idempotency_key,
+                )
+            )
+            db.flush()
 
-    def notify_request_rejected(self, email: str, request_title: str, request_id: int, reason: str = ""):
-        subject = f"[ScholarDesk] Update regarding Request #{request_id}"
-        body = (
-            f"Dear Author,\n\n"
-            f"After careful consideration, our editorial panel is unable to accept your submission "
-            f"'{request_title}' (Request #{request_id}) at this time.\n"
-            f"{f'Note: {reason}' if reason else ''}\n\n"
-            f"Best regards,\n"
-            f"ScholarDesk Editorial & Review Team"
-        )
-        self.send_notification(email, subject, body)
+        smtp_host = os.getenv("SMTP_HOST", "")
+        if smtp_host:
+            try:
+                smtp_port = int(os.getenv("SMTP_PORT", "587"))
+                smtp_user = os.getenv("SMTP_USER", "")
+                smtp_pass = os.getenv("SMTP_PASS", "")
+                msg = EmailMessage()
+                msg["Subject"] = subject
+                msg["From"] = f"{settings.EMAILS_FROM_NAME} <{settings.EMAILS_FROM_EMAIL}>"
+                msg["To"] = recipient_email
+                msg.set_content(message_body)
+                msg.add_alternative(self._render_html(subject, message_body), subtype="html")
+                with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                    server.starttls()
+                    if smtp_user and smtp_pass:
+                        server.login(smtp_user, smtp_pass)
+                    server.send_message(msg)
+            except Exception as exc:
+                logger.warning("SMTP dispatch failed (notification saved in-app): %s", exc)
+        else:
+            logger.info("Marginly notification queued | to=%s | subject=%s", recipient_email, subject)
+        return True
 
-    def notify_price_set(self, email: str, request_title: str, request_id: int, price: float):
-        subject = f"[ScholarDesk] Review Fee Finalized for Request #{request_id} (₹{price:,.2f})"
-        body = (
-            f"Dear Author,\n\n"
-            f"The editorial fee for your request '{request_title}' (Request #{request_id}) has been assessed "
-            f"at ₹{price:,.2f} INR.\n\n"
-            f"Please visit your dashboard to review the quote and proceed with payment to commence editorial work:\n\n"
-            f"Best regards,\n"
-            f"ScholarDesk Editorial & Review Team"
+    def notify_request_received(self, email: str, request_title: str, request_id: int, db: Session | None = None, user_id: int | None = None):
+        self.send_notification(
+            email,
+            f"[Marginly] Request #{request_id} Received - Under Academic Review",
+            f"Dear Author,\n\nYour manuscript '{request_title}' (Request #{request_id}) has been received and is under preliminary assessment.",
+            db=db,
+            user_id=user_id,
+            kind="order",
+            idempotency_key=f"req_received_{request_id}",
         )
-        self.send_notification(email, subject, body)
 
-    def notify_payment_confirmed(self, email: str, request_title: str, request_id: int, amount: float):
-        subject = f"[ScholarDesk] Payment Receipt Confirmed - Request #{request_id}"
-        body = (
-            f"Dear Author,\n\n"
-            f"We have successfully received your payment of ₹{amount:,.2f} INR for Request #{request_id} ('{request_title}').\n"
-            f"Your research order has been queued for drafting and formatting ('In Progress').\n\n"
-            f"Best regards,\n"
-            f"ScholarDesk Editorial & Review Team"
+    def notify_payment_confirmed(self, email: str, request_title: str, request_id: int, amount: int, db: Session | None = None, user_id: int | None = None):
+        self.send_notification(
+            email,
+            f"[Marginly] Payment Verified & Deliverables Unlocked - Request #{request_id}",
+            f"Dear Author,\n\nWe have verified your payment of ₹{amount:,} INR for '{request_title}' (Request #{request_id}). Your final deliverables and receipt are now unlocked.",
+            db=db,
+            user_id=user_id,
+            kind="payment",
+            idempotency_key=f"pay_confirmed_{request_id}",
         )
-        self.send_notification(email, subject, body)
 
-    def notify_delivered(self, email: str, request_title: str, request_id: int):
-        subject = f"[ScholarDesk] Editorial Work Completed & Delivered - Request #{request_id}"
-        body = (
-            f"Dear Author,\n\n"
-            f"Great news! The editorial review, proofreading, and formatting for '{request_title}' "
-            f"(Request #{request_id}) have been completed.\n\n"
-            f"Your reviewed files and delivery reports are now ready for download from your ScholarDesk dashboard.\n\n"
-            f"Best regards,\n"
-            f"ScholarDesk Editorial & Review Team"
+    def notify_payment_rejected(self, email: str, request_title: str, request_id: int, reason: str, db: Session | None = None, user_id: int | None = None):
+        self.send_notification(
+            email,
+            f"[Marginly] Payment Verification Update - Request #{request_id}",
+            f"Dear Author,\n\nYour UTR submission for '{request_title}' (Request #{request_id}) could not be verified: {reason}. Please re-submit a valid 12-digit UTR in your dashboard.",
+            db=db,
+            user_id=user_id,
+            kind="warning",
         )
-        self.send_notification(email, subject, body)
+
+    def notify_ready_for_preview(self, email: str, request_title: str, request_id: int, db: Session | None = None, user_id: int | None = None):
+        self.send_notification(
+            email,
+            f"[Marginly] Watermarked Preview Ready - Request #{request_id}",
+            f"Dear Author,\n\nYour edited manuscript '{request_title}' (Request #{request_id}) is ready for Page-1 preview and payment.",
+            db=db,
+            user_id=user_id,
+            kind="order",
+            idempotency_key=f"ready_preview_{request_id}",
+        )
+
 
 email_service = EmailService()

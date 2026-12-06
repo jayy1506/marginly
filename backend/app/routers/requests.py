@@ -1,45 +1,48 @@
 import json
 import uuid
-from datetime import datetime, timedelta
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File as FastAPIFile, Form
-from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
+from datetime import datetime, timedelta, timezone
 
-from app.core.config import settings
-from app.core.deps import get_db, get_current_user, require_verified_user
-from app.models.user import User, UserRole
-from app.models.request import Request, RequestStatus, ServiceType
-from app.models.file import File as FileModel, FileKind
+from fastapi import APIRouter, Depends, File as FastAPIFile, Form, HTTPException, Query, UploadFile, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.deps import get_current_user, get_db, require_verified_user
+from app.core.sanitizer import sanitize_text
 from app.models.comment import Comment
+from app.models.file import File as FileModel
+from app.models.file import FileKind
+from app.models.payment import PaymentStatus
+from app.models.request import Request, RequestStatus, ServiceType
+from app.models.user import User, UserRole
+from app.schemas.comment import CommentCreate, CommentOut
 from app.schemas.request import (
     ArticleRequestCreate,
     JournalPaperRequestCreate,
-    ThesisRequestCreate,
     ProjectRequestCreate,
     RequestOut,
+    ThesisRequestCreate,
 )
-from app.schemas.comment import CommentCreate, CommentOut
 from app.services.storage import storage_service
+from app.services.email import email_service
 
 router = APIRouter(prefix="/requests", tags=["requests"])
+_optional_bearer = HTTPBearer(auto_error=False)
+
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 def generate_order_ref() -> str:
-    year = datetime.utcnow().year
+    year = _utcnow_naive().year
     rand_suffix = uuid.uuid4().hex[:6].upper()
     return f"MRG-{year}-{rand_suffix}"
 
-def serialize_request(req: Request, db: Session, base_url: str = "") -> RequestOut:
-    has_prev = db.query(FileModel).filter(
-        FileModel.request_id == req.id,
-        FileModel.file_kind == FileKind.PREVIEW_WATERMARKED_PDF
-    ).first() is not None
 
-    has_deliv = db.query(FileModel).filter(
-        FileModel.request_id == req.id,
-        FileModel.file_kind.in_([FileKind.DELIVERABLE_PDF, FileKind.DELIVERABLE_DOCX])
-    ).first() is not None
-
+def serialize_request(req: Request, db: Session | None = None, base_url: str = "") -> RequestOut:
+    files = list(req.files) if req.files is not None else []
+    has_prev = any(f.file_kind == FileKind.PREVIEW_WATERMARKED_PDF for f in files)
+    has_deliv = any(f.file_kind in (FileKind.DELIVERABLE_PDF, FileKind.DELIVERABLE_DOCX) for f in files)
     payment_st = req.payment.status.value if req.payment else None
 
     return RequestOut(
@@ -64,6 +67,7 @@ def serialize_request(req: Request, db: Session, base_url: str = "") -> RequestO
         payment_status=payment_st,
     )
 
+
 @router.post("/article", response_model=RequestOut, status_code=status.HTTP_201_CREATED)
 def submit_article_request(
     data: ArticleRequestCreate,
@@ -72,10 +76,10 @@ def submit_article_request(
 ):
     metadata = {
         "word_count": data.word_count,
-        "research_area": data.research_area,
-        "target_journal_or_audience": data.target_journal_or_audience,
-        "citation_style": data.citation_style,
-        "help_needed": data.help_needed,
+        "research_area": sanitize_text(data.research_area),
+        "target_journal_or_audience": sanitize_text(data.target_journal_or_audience),
+        "citation_style": sanitize_text(data.citation_style),
+        "help_needed": sanitize_text(data.help_needed),
         "reference_format_check": data.reference_format_check,
     }
     req = Request(
@@ -83,17 +87,20 @@ def submit_article_request(
         user_id=current_user.id,
         service_type=ServiceType.ARTICLE,
         status=RequestStatus.SUBMITTED,
-        title=data.title,
+        title=sanitize_text(data.title) or data.title,
         original_work_confirmed=data.original_work_confirmed,
-        price=1000,  # Fixed Article price 1,000 INR
-        deadline=(datetime.utcnow() + timedelta(days=1)).strftime("%Y-%m-%d"),  # Fixed 1-day turnaround
-        notes=data.notes,
+        price=1000,
+        deadline=(_utcnow_naive() + timedelta(days=1)).strftime("%Y-%m-%d"),
+        notes=sanitize_text(data.notes),
         metadata_json=json.dumps(metadata),
     )
     db.add(req)
     db.commit()
     db.refresh(req)
+    email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
+    db.commit()
     return serialize_request(req, db)
+
 
 @router.post("/journal", response_model=RequestOut, status_code=status.HTTP_201_CREATED)
 def submit_journal_request(
@@ -102,13 +109,13 @@ def submit_journal_request(
     current_user: User = Depends(require_verified_user),
 ):
     metadata = {
-        "field": data.field,
-        "target_journal_and_template": data.target_journal_and_template,
-        "co_authors": data.co_authors,
-        "abstract": data.abstract,
-        "methodology_summary": data.methodology_summary,
-        "citation_style": data.citation_style,
-        "services_needed": data.services_needed,
+        "field": sanitize_text(data.field),
+        "target_journal_and_template": sanitize_text(data.target_journal_and_template),
+        "co_authors": sanitize_text(data.co_authors),
+        "abstract": sanitize_text(data.abstract),
+        "methodology_summary": sanitize_text(data.methodology_summary),
+        "citation_style": sanitize_text(data.citation_style),
+        "services_needed": sanitize_text(data.services_needed),
         "latex_preference": data.latex_preference,
     }
     req = Request(
@@ -116,17 +123,20 @@ def submit_journal_request(
         user_id=current_user.id,
         service_type=ServiceType.JOURNAL_PAPER,
         status=RequestStatus.SUBMITTED,
-        title=data.title,
+        title=sanitize_text(data.title) or data.title,
         original_work_confirmed=data.original_work_confirmed,
-        price=3000,  # Fixed Journal Paper price 3,000 INR
-        deadline=(datetime.utcnow() + timedelta(days=3)).strftime("%Y-%m-%d"),  # Fixed 3-day turnaround
-        notes=data.notes,
+        price=3000,
+        deadline=(_utcnow_naive() + timedelta(days=3)).strftime("%Y-%m-%d"),
+        notes=sanitize_text(data.notes),
         metadata_json=json.dumps(metadata),
     )
     db.add(req)
     db.commit()
     db.refresh(req)
+    email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
+    db.commit()
     return serialize_request(req, db)
+
 
 @router.post("/thesis", response_model=RequestOut, status_code=status.HTTP_201_CREATED)
 def submit_thesis_request(
@@ -135,30 +145,33 @@ def submit_thesis_request(
     current_user: User = Depends(require_verified_user),
 ):
     metadata = {
-        "degree_and_university": data.degree_and_university,
-        "department": data.department,
-        "supervisor": data.supervisor,
+        "degree_and_university": sanitize_text(data.degree_and_university),
+        "department": sanitize_text(data.department),
+        "supervisor": sanitize_text(data.supervisor),
         "page_count": data.page_count,
-        "chapters_needing_help": data.chapters_needing_help,
-        "services_needed": data.services_needed,
-        "formatting_guidelines_note": data.formatting_guidelines_note,
+        "chapters_needing_help": sanitize_text(data.chapters_needing_help),
+        "services_needed": sanitize_text(data.services_needed),
+        "formatting_guidelines_note": sanitize_text(data.formatting_guidelines_note),
     }
     req = Request(
         order_ref=generate_order_ref(),
         user_id=current_user.id,
         service_type=ServiceType.THESIS,
         status=RequestStatus.SUBMITTED,
-        title=data.title,
+        title=sanitize_text(data.title) or data.title,
         original_work_confirmed=data.original_work_confirmed,
-        price=None,  # Set after review
-        deadline=None,  # Admin sets delivery deadline after review
-        notes=data.notes,
+        price=None,
+        deadline=None,
+        notes=sanitize_text(data.notes),
         metadata_json=json.dumps(metadata),
     )
     db.add(req)
     db.commit()
     db.refresh(req)
+    email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
+    db.commit()
     return serialize_request(req, db)
+
 
 @router.post("/project", response_model=RequestOut, status_code=status.HTTP_201_CREATED)
 def submit_project_request(
@@ -167,10 +180,10 @@ def submit_project_request(
     current_user: User = Depends(require_verified_user),
 ):
     metadata = {
-        "domain": data.domain,
-        "tech_used": data.tech_used,
+        "domain": sanitize_text(data.domain),
+        "tech_used": sanitize_text(data.tech_used),
         "report_ppt_needed": data.report_ppt_needed,
-        "services_needed": data.services_needed,
+        "services_needed": sanitize_text(data.services_needed),
         "code_review_required": data.code_review_required,
     }
     req = Request(
@@ -178,25 +191,39 @@ def submit_project_request(
         user_id=current_user.id,
         service_type=ServiceType.PROJECT,
         status=RequestStatus.SUBMITTED,
-        title=data.title,
+        title=sanitize_text(data.title) or data.title,
         original_work_confirmed=data.original_work_confirmed,
-        price=None,  # Set after review
-        deadline=None,  # Admin sets delivery deadline after review
-        notes=data.notes,
+        price=None,
+        deadline=None,
+        notes=sanitize_text(data.notes),
         metadata_json=json.dumps(metadata),
     )
     db.add(req)
     db.commit()
     db.refresh(req)
+    email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
+    db.commit()
     return serialize_request(req, db)
 
-@router.get("", response_model=List[RequestOut])
+
+@router.get("", response_model=list[RequestOut])
 def get_my_requests(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    requests = db.query(Request).filter(Request.user_id == current_user.id).order_by(Request.created_at.desc()).all()
-    return [serialize_request(r, db) for r in requests]
+    requests_list = (
+        db.query(Request)
+        .options(joinedload(Request.files), joinedload(Request.payment))
+        .filter(Request.user_id == current_user.id)
+        .order_by(Request.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    return [serialize_request(r, db) for r in requests_list]
+
 
 @router.get("/{id}", response_model=RequestOut)
 def get_request_detail(
@@ -204,14 +231,19 @@ def get_request_detail(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    req = db.query(Request).filter(Request.id == id).first()
-    # Security: Return 404 if not found or if user does not own request
+    req = (
+        db.query(Request)
+        .options(joinedload(Request.files), joinedload(Request.payment))
+        .filter(Request.id == id)
+        .first()
+    )
     if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Request not found",
         )
     return serialize_request(req, db)
+
 
 @router.post("/{id}/files")
 def upload_request_files(
@@ -228,47 +260,87 @@ def upload_request_files(
             detail="Request not found",
         )
 
+    if req.status == RequestStatus.REJECTED and current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot upload files to a rejected request.",
+        )
+
     file_kind = FileKind.FORMATTING_GUIDELINES if kind == "formatting_guidelines" else FileKind.MANUSCRIPT
     orig_name, rel_path, size_b, mime = storage_service.validate_and_save(file, subfolder=f"requests/{id}")
 
-    db_file = FileModel(
-        request_id=req.id,
-        user_id=current_user.id,
-        filename=orig_name,
-        stored_path=rel_path,
-        file_kind=file_kind,
-        mime_type=mime,
-        size_bytes=size_b,
-    )
-    db.add(db_file)
-    db.commit()
-    db.refresh(db_file)
+    try:
+        db_file = FileModel(
+            request_id=req.id,
+            user_id=current_user.id,
+            filename=orig_name,
+            stored_path=rel_path,
+            file_kind=file_kind,
+            mime_type=mime,
+            size_bytes=size_b,
+        )
+        db.add(db_file)
+        db.commit()
+        db.refresh(db_file)
+    except Exception:
+        db.rollback()
+        storage_service.delete_file(rel_path)
+        raise
+
     return {"id": db_file.id, "filename": db_file.filename, "file_kind": db_file.file_kind}
+
 
 @router.get("/{id}/preview")
 def get_request_preview(
     id: int,
+    token: str | None = Query(None),
+    auth_cred: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ):
     """
     Returns ONLY the server-generated watermarked first-page preview.
-    Available to user once status is 'ready' or higher.
+    Authenticates via Bearer token OR a short-lived signed preview token.
     """
+    user: User | None = None
+    if auth_cred is not None:
+        user = get_current_user(auth_cred=auth_cred, db=db)
+    elif token:
+        parsed = storage_service.verify_signed_token_payload(token, expected_purpose="preview")
+        if not parsed or parsed[0] != id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired preview token.")
+        user = db.query(User).filter(User.id == parsed[1]).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required to view preview.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     req = db.query(Request).filter(Request.id == id).first()
-    if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
+    if not req or (req.user_id != user.id and user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    if req.status in [RequestStatus.SUBMITTED, RequestStatus.APPROVED, RequestStatus.REJECTED, RequestStatus.QUOTED, RequestStatus.IN_PROGRESS]:
+    if req.status in [
+        RequestStatus.SUBMITTED,
+        RequestStatus.APPROVED,
+        RequestStatus.REJECTED,
+        RequestStatus.QUOTED,
+        RequestStatus.IN_PROGRESS,
+    ]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Deliverable preview is not ready yet.",
         )
 
-    preview_file = db.query(FileModel).filter(
-        FileModel.request_id == req.id,
-        FileModel.file_kind == FileKind.PREVIEW_WATERMARKED_PDF
-    ).first()
+    preview_file = (
+        db.query(FileModel)
+        .filter(
+            FileModel.request_id == req.id,
+            FileModel.file_kind == FileKind.PREVIEW_WATERMARKED_PDF,
+        )
+        .first()
+    )
 
     if not preview_file:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Watermarked preview file not found.")
@@ -280,6 +352,7 @@ def get_request_preview(
         as_attachment=False,
     )
 
+
 @router.get("/{id}/deliverables")
 def get_deliverable_downloads(
     id: int,
@@ -288,37 +361,50 @@ def get_deliverable_downloads(
 ):
     """
     Returns 5-minute temporary signed download URLs for full deliverables.
-    GATED: Requester owns the request AND status is 'paid' or 'delivered'.
+    GATED: Requester owns the request AND status is 'paid' or 'delivered' AND payment is verified.
     """
     req = db.query(Request).filter(Request.id == id).first()
     if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    if req.status not in [RequestStatus.PAID, RequestStatus.DELIVERED] and current_user.role != UserRole.ADMIN:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
-        )
+    if current_user.role != UserRole.ADMIN:
+        if req.status not in [RequestStatus.PAID, RequestStatus.DELIVERED]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
+            )
+        if not req.payment or req.payment.status != PaymentStatus.VERIFIED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
+            )
 
-    deliverable_files = db.query(FileModel).filter(
-        FileModel.request_id == req.id,
-        FileModel.file_kind.in_([FileKind.DELIVERABLE_PDF, FileKind.DELIVERABLE_DOCX])
-    ).all()
+    deliverable_files = (
+        db.query(FileModel)
+        .filter(
+            FileModel.request_id == req.id,
+            FileModel.file_kind.in_([FileKind.DELIVERABLE_PDF, FileKind.DELIVERABLE_DOCX]),
+        )
+        .all()
+    )
 
     downloads = []
     for f in deliverable_files:
         url = storage_service.generate_signed_download_url(f.id, current_user.id)
-        downloads.append({
-            "file_id": f.id,
-            "filename": f.filename,
-            "file_kind": f.file_kind,
-            "download_url": url,
-            "expires_in_seconds": 300
-        })
+        downloads.append(
+            {
+                "file_id": f.id,
+                "filename": f.filename,
+                "file_kind": f.file_kind,
+                "download_url": url,
+                "expires_in_seconds": 300,
+            }
+        )
 
     return {"deliverables": downloads}
 
-@router.get("/{id}/comments", response_model=List[CommentOut])
+
+@router.get("/{id}/comments", response_model=list[CommentOut])
 def get_comments(
     id: int,
     db: Session = Depends(get_db),
@@ -328,21 +414,29 @@ def get_comments(
     if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    comments = db.query(Comment).filter(Comment.request_id == req.id).order_by(Comment.created_at.asc()).all()
+    comments = (
+        db.query(Comment)
+        .options(joinedload(Comment.author))
+        .filter(Comment.request_id == req.id)
+        .order_by(Comment.created_at.asc())
+        .all()
+    )
     results = []
     for c in comments:
-        # Double-blind strict anonymity: Staff is always masked as 'Marginly Academic Team'
         author_display = "Marginly Academic Team" if c.is_staff else (c.author.name if c.author else "Author")
-        results.append(CommentOut(
-            id=c.id,
-            request_id=c.request_id,
-            user_id=c.user_id,
-            author_name=author_display,
-            is_staff=c.is_staff,
-            message=c.message,
-            created_at=c.created_at,
-        ))
+        results.append(
+            CommentOut(
+                id=c.id,
+                request_id=c.request_id,
+                user_id=c.user_id,
+                author_name=author_display,
+                is_staff=c.is_staff,
+                message=c.message,
+                created_at=c.created_at,
+            )
+        )
     return results
+
 
 @router.post("/{id}/comments", response_model=CommentOut)
 def add_comment(
@@ -355,12 +449,16 @@ def add_comment(
     if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
-    is_staff = (current_user.role == UserRole.ADMIN)
+    is_staff = current_user.role == UserRole.ADMIN
+    sanitized_msg = sanitize_text(payload.message)
+    if not sanitized_msg:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Comment message cannot be empty.")
+
     comment = Comment(
         request_id=req.id,
         user_id=current_user.id,
         is_staff=is_staff,
-        message=payload.message.strip(),
+        message=sanitized_msg,
     )
     db.add(comment)
     db.commit()

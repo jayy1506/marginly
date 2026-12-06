@@ -1,14 +1,14 @@
 import React from 'react';
-import { CheckCircle2, Clock, XCircle, CreditCard, PlayCircle, Send, Check } from 'lucide-react';
+import { CheckCircle2, Clock, XCircle, CreditCard, PlayCircle, Eye, ShieldCheck, Check } from 'lucide-react';
 
 const STEPS = [
   { key: 'submitted', label: 'Submitted', icon: Clock },
-  { key: 'accepted', label: 'Accepted', icon: CheckCircle2 },
-  { key: 'price_set', label: 'Quote Ready', icon: CreditCard },
-  { key: 'paid', label: 'Paid', icon: CheckCircle2 },
+  { key: 'approved', label: 'Approved', icon: CheckCircle2 },
+  { key: 'quoted', label: 'Quoted', icon: CreditCard },
   { key: 'in_progress', label: 'In Progress', icon: PlayCircle },
-  { key: 'delivered', label: 'Delivered', icon: Send },
-  { key: 'completed', label: 'Completed', icon: Check },
+  { key: 'ready', label: 'Preview Ready', icon: Eye },
+  { key: 'payment_submitted', label: 'UTR Verifying', icon: ShieldCheck },
+  { key: 'paid', label: 'Unlocked', icon: Check },
 ];
 
 export const StatusTracker = ({ status }) => {
@@ -29,12 +29,14 @@ export const StatusTracker = ({ status }) => {
   const getStepIndex = (st) => {
     switch (st) {
       case 'submitted': return 0;
-      case 'accepted': return 1;
-      case 'price_set': return 2;
-      case 'paid': return 3;
-      case 'in_progress': return 4;
-      case 'delivered': return 5;
-      case 'completed': return 6;
+      case 'approved': return 1;
+      case 'quoted': return 2;
+      case 'in_progress': return 3;
+      case 'ready': return 4;
+      case 'payment_submitted': return 5;
+      case 'paid':
+      case 'delivered':
+        return 6;
       default: return 0;
     }
   };
@@ -42,8 +44,8 @@ export const StatusTracker = ({ status }) => {
   const currentIndex = getStepIndex(status);
 
   return (
-    <div className="w-full py-4">
-      <div className="flex items-center justify-between relative">
+    <div className="w-full py-4 overflow-x-auto">
+      <div className="flex items-center justify-between relative min-w-[520px]">
         <div className="absolute top-1/2 left-0 right-0 h-1 bg-slate-200 -translate-y-1/2 z-0"></div>
         <div
           className="absolute top-1/2 left-0 h-1 bg-brand-600 -translate-y-1/2 z-0 transition-all duration-500"

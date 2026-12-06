@@ -1,6 +1,7 @@
-from typing import Generator
+from collections.abc import Generator
+
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -10,6 +11,7 @@ from app.models.user import User, UserRole
 
 bearer_scheme = HTTPBearer(auto_error=True)
 
+
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
@@ -17,25 +19,20 @@ def get_db() -> Generator[Session, None, None]:
     finally:
         db.close()
 
+
 def get_current_user(
     auth_cred: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ) -> User:
     id_token = auth_cred.credentials
-    claims = None
     try:
         claims = verify_firebase_id_token(id_token)
-    except Exception as e:
-        # Fallback: check if signed as Marginly backend session JWT
-        try:
-            from jose import jwt
-            claims = jwt.decode(id_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=f"Invalid or expired authentication token: {str(e)}",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid, expired, or revoked authentication token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     firebase_uid = claims.get("uid") or claims.get("sub")
     email = claims.get("email")
@@ -47,15 +44,13 @@ def get_current_user(
         )
 
     email = email.lower().strip()
-    is_admin_email = (email == settings.ADMIN_EMAIL.lower().strip())
-    email_verified = bool(claims.get("email_verified", False)) or is_admin_email
-    has_admin_claim = bool(claims.get("admin", False)) or is_admin_email
-    is_admin = is_admin_email and (has_admin_claim or email_verified)
+    is_admin_email = email == settings.ADMIN_EMAIL.lower().strip()
+    email_verified = bool(claims.get("email_verified", False))
+    has_admin_claim = bool(claims.get("admin", False))
+    is_admin = is_admin_email and email_verified and has_admin_claim
 
-    # Lookup or synchronize user
     user = db.query(User).filter(User.firebase_uid == firebase_uid).first()
     if not user:
-        # Check by email in case created under alternate UID
         user = db.query(User).filter(User.email == email).first()
         if user:
             user.firebase_uid = firebase_uid
@@ -72,7 +67,6 @@ def get_current_user(
             db.commit()
             db.refresh(user)
 
-    # Sync roles and email verification state
     updated = False
     target_role = UserRole.ADMIN if is_admin else UserRole.USER
     if user.role != target_role:
@@ -85,29 +79,26 @@ def get_current_user(
         db.commit()
         db.refresh(user)
 
-    # Attach raw claims for route-level checks
     setattr(user, "_token_claims", claims)
     return user
 
-def require_admin(
-    current_user: User = Depends(get_current_user)
-) -> User:
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
     claims = getattr(current_user, "_token_claims", {})
     has_admin_claim = bool(claims.get("admin", False))
-    is_admin_email = (current_user.email.lower().strip() == settings.ADMIN_EMAIL.lower().strip())
+    is_admin_email = current_user.email.lower().strip() == settings.ADMIN_EMAIL.lower().strip()
     is_verified = bool(current_user.email_verified)
 
-    if not (is_admin_email and (has_admin_claim or is_verified or current_user.role == UserRole.ADMIN)):
-        # Security requirement: Return 404 rather than 403 to prevent probing
+    if not (is_admin_email and is_verified and has_admin_claim and current_user.role == UserRole.ADMIN):
+        # Return 404 rather than 403 to prevent admin endpoint probing
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resource not found",
         )
     return current_user
 
-def require_verified_user(
-    current_user: User = Depends(get_current_user)
-) -> User:
+
+def require_verified_user(current_user: User = Depends(get_current_user)) -> User:
     if not current_user.email_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

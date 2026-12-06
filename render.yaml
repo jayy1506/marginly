@@ -26,7 +26,7 @@ services:
       - key: FIREBASE_PROJECT_ID
         value: "scholardesk-ab418"
       - key: FIREBASE_API_KEY
-        value: "AIzaSyDRF_Y1UIal6m5rNuQs68XCzkNGkZr9fGU"
+        sync: false
       - key: FIREBASE_STORAGE_BUCKET
         value: "scholardesk-ab418.firebasestorage.app"
       - key: FIREBASE_SERVICE_ACCOUNT_JSON

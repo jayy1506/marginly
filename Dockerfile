@@ -25,7 +25,8 @@ ENV PYTHONUNBUFFERED=1
 
 COPY backend/ .
 
-RUN mkdir -p /app/uploads
+RUN mkdir -p /app/uploads && useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+USER appuser
 
 EXPOSE 8000
 
