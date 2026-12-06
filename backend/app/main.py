@@ -1,6 +1,7 @@
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -75,7 +76,8 @@ def health_check():
         "status": "healthy",
         "service": "Marginly API",
         "version": "1.0.0",
-        "timestamp": os.getenv("RENDER_GIT_COMMIT", "dev"),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "commit": os.getenv("RENDER_GIT_COMMIT", "dev"),
     }
 
 

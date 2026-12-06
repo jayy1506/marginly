@@ -1,5 +1,5 @@
 import enum
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -23,7 +23,7 @@ class File(Base):
     file_kind = Column(SQLEnum(FileKind), nullable=False, index=True)
     mime_type = Column(String(100), nullable=False)
     size_bytes = Column(Integer, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
     request = relationship("Request", back_populates="files")
     user = relationship("User", back_populates="files")
