@@ -339,6 +339,24 @@ class StorageService:
             headers=headers,
         )
 
+    def compute_sha256(self, data: bytes) -> str:
+        return hashlib.sha256(data).hexdigest()
+
+    def read_file_bytes(self, stored_path: str) -> bytes:
+        if stored_path.startswith("gridfs://"):
+            from bson import ObjectId
+
+            oid_str = stored_path[len("gridfs://"):]
+            bucket = self._get_gridfs_bucket()
+            stream = bucket.open_download_stream(ObjectId(oid_str))
+            try:
+                return stream.read()
+            finally:
+                stream.close()
+        abs_path = self.get_absolute_path(stored_path)
+        with open(abs_path, "rb") as f:
+            return f.read()
+
     def get_absolute_path(self, stored_path: str) -> str:
         base_real = os.path.realpath(settings.BASE_DIR)
         upload_real = os.path.realpath(self.upload_dir)

@@ -4,6 +4,7 @@ import { adminApi } from '../api/admin';
 import { requestsApi } from '../api/requests';
 import { resolveApiUrl } from '../api/client';
 import { DeliverablesUploadModal } from '../components/DeliverablesUploadModal';
+import { PdfPreviewModal } from '../components/PdfPreviewModal';
 import {
   AlertCircle,
   CheckCircle2,
@@ -88,6 +89,10 @@ export const AdminManuscriptWorkspace = () => {
   const [replyText, setReplyText] = useState('');
   const [revInstructions, setRevInstructions] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [docSearch, setDocSearch] = useState('');
+  const [docCategoryFilter, setDocCategoryFilter] = useState('');
+  const [zipDownloading, setZipDownloading] = useState(false);
+  const [pdfModal, setPdfModal] = useState({ open: false, title: '', viewUrl: '', downloadUrl: '' });
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
@@ -429,55 +434,145 @@ export const AdminManuscriptWorkspace = () => {
               Loading documents...
             </div>
           ) : (
-            Object.entries(CATEGORY_LABELS).map(([catKey, catLabel]) => {
-              const items = docsData.categories?.[catKey] || [];
-              return (
-                <div key={catKey} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">{catLabel}</h3>
-                    <span className="text-[11px] font-semibold text-slate-500">{items.length} file(s)</span>
-                  </div>
-                  {items.length === 0 ? (
-                    <p className="px-4 py-3 text-xs text-slate-400 italic">No files in this section.</p>
-                  ) : (
-                    <div className="divide-y divide-slate-100">
-                      {items.map((doc) => (
-                        <div key={doc.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                          <div>
-                            <p className="font-semibold text-slate-900">{doc.filename}</p>
-                            <p className="text-[11px] text-slate-500">
-                              {doc.mime_type} • {(doc.size_bytes / 1024).toFixed(1)} KB • v{doc.version_number} •{' '}
-                              {doc.validation_status} • Uploaded by {doc.uploaded_by || 'Customer'} on{' '}
-                              {new Date(doc.uploaded_at).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {doc.preview_available && docsData.preview_url && (
-                              <a
-                                href={resolveApiUrl(docsData.preview_url)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-semibold"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>Preview</span>
-                              </a>
-                            )}
-                            <a
-                              href={resolveApiUrl(doc.download_url)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 rounded-lg font-semibold"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download</span>
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+            <>
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-bold text-slate-900">
+                    {docsData.total_files ?? docsData.documents?.length ?? 0} Document(s) •{' '}
+                    {((docsData.total_size_bytes || 0) / (1024 * 1024)).toFixed(2)} MB Total
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {overview.title} (Req #{overview.id}) • {customer.username} ({customer.email})
+                  </p>
                 </div>
-              );
-            })
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={docSearch}
+                    onChange={(e) => setDocSearch(e.target.value)}
+                    placeholder="Search filename or notes..."
+                    className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                  />
+                  <select
+                    value={docCategoryFilter}
+                    onChange={(e) => setDocCategoryFilter(e.target.value)}
+                    aria-label="Filter document category"
+                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                  >
+                    <option value="">All Categories</option>
+                    {Object.entries(CATEGORY_LABELS).map(([k, lbl]) => (
+                      <option key={k} value={k}>
+                        {lbl}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={zipDownloading || (docsData.total_files || 0) === 0}
+                    onClick={async () => {
+                      setZipDownloading(true);
+                      try {
+                        const blob = await adminApi.downloadWorkspaceDocumentsZip(customerId, requestId);
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${overview.order_ref}_documents.zip`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      } catch {
+                        setError('Failed to download ZIP archive.');
+                      } finally {
+                        setZipDownloading(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-lg font-bold disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{zipDownloading ? 'Preparing ZIP...' : 'Download All ZIP'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {Object.entries(CATEGORY_LABELS)
+                .filter(([catKey]) => !docCategoryFilter || docCategoryFilter === catKey)
+                .map(([catKey, catLabel]) => {
+                  const rawItems = docsData.categories?.[catKey] || [];
+                  const items = rawItems.filter((d) => {
+                    if (!docSearch.trim()) return true;
+                    const q = docSearch.trim().toLowerCase();
+                    return (
+                      d.filename.toLowerCase().includes(q) ||
+                      (d.instructions || '').toLowerCase().includes(q)
+                    );
+                  });
+                  return (
+                    <div key={catKey} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                      <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">{catLabel}</h3>
+                        <span className="text-[11px] font-semibold text-slate-500">{items.length} file(s)</span>
+                      </div>
+                      {items.length === 0 ? (
+                        <p className="px-4 py-3 text-xs text-slate-400 italic">No files in this section.</p>
+                      ) : (
+                        <div className="divide-y divide-slate-100">
+                          {items.map((doc) => (
+                            <div key={doc.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                              <div className="space-y-0.5">
+                                <p className="font-semibold text-slate-900">{doc.filename}</p>
+                                <p className="text-[11px] text-slate-500">
+                                  {doc.mime_type} • {(doc.size_bytes / 1024).toFixed(1)} KB • v{doc.version_number} •{' '}
+                                  {doc.validation_status} • Uploaded by {doc.uploaded_by || 'Customer'} on{' '}
+                                  {new Date(doc.uploaded_at).toLocaleDateString()}
+                                </p>
+                                {doc.instructions && (
+                                  <p className="text-[11px] text-slate-600 italic">Instructions: {doc.instructions}</p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {doc.view_url && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPdfModal({
+                                        open: true,
+                                        title: doc.filename,
+                                        viewUrl: doc.view_url,
+                                        downloadUrl: resolveApiUrl(doc.download_url),
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-semibold"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>Preview PDF</span>
+                                  </button>
+                                )}
+                                {!doc.view_url && doc.preview_available && docsData.preview_url && (
+                                  <a
+                                    href={resolveApiUrl(docsData.preview_url)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-semibold"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>Preview</span>
+                                  </a>
+                                )}
+                                <a
+                                  href={resolveApiUrl(doc.download_url)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-50 text-purple-700 rounded-lg font-semibold"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Download</span>
+                                </a>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </>
           )}
         </div>
       )}
@@ -846,6 +941,14 @@ export const AdminManuscriptWorkspace = () => {
           loadWorkspace();
           loadTab('documents', true);
         }}
+      />
+
+      <PdfPreviewModal
+        open={pdfModal.open}
+        title={pdfModal.title}
+        viewUrl={pdfModal.viewUrl}
+        downloadUrl={pdfModal.downloadUrl}
+        onClose={() => setPdfModal({ open: false, title: '', viewUrl: '', downloadUrl: '' })}
       />
     </div>
   );

@@ -1,7 +1,12 @@
 import json
+import os
+import re
+import tempfile
+import zipfile
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -322,15 +327,104 @@ def get_workspace_documents(
             "uploaded_at": f.created_at,
             "uploaded_by": f.user.email if f.user else None,
             "document_category": cat,
+            "instructions": getattr(f, "instructions", None),
             "version_number": getattr(f, "version_number", 1) or 1,
             "validation_status": getattr(f, "validation_status", "validated") or "validated",
-            "preview_available": bool(preview_url and cat in ("final_deliverables", "revised_deliverables")),
+            "storage_status": getattr(f, "storage_status", "stored") or "stored",
+            "file_checksum": getattr(f, "file_checksum", None),
+            "preview_available": bool(
+                (preview_url and cat in ("final_deliverables", "revised_deliverables"))
+                or f.mime_type == "application/pdf"
+            ),
+            "view_url": (
+                f"{settings.API_V1_STR}/requests/{req.id}/files/{f.id}/view"
+                if f.mime_type == "application/pdf" and f.file_kind in (FileKind.MANUSCRIPT, FileKind.FORMATTING_GUIDELINES)
+                else None
+            ),
             "download_url": storage_service.generate_signed_download_url(f.id, admin_user.id),
         }
         grouped[cat].append(doc_obj)
         items.append(doc_obj)
 
-    return {"preview_url": preview_url, "categories": grouped, "documents": items}
+    return {
+        "preview_url": preview_url,
+        "total_files": len(items),
+        "total_size_bytes": sum(i["size_bytes"] for i in items),
+        "categories": grouped,
+        "documents": items,
+    }
+
+
+@router.get("/{customer_id}/requests/{request_id}/documents/zip")
+def download_workspace_documents_zip(
+    customer_id: int,
+    request_id: int,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+):
+    req = _get_customer_request(db, customer_id, request_id)
+    target_files = [
+        f
+        for f in (req.files or [])
+        if f.file_kind not in (FileKind.PAYMENT_SCREENSHOT, FileKind.PREVIEW_WATERMARKED_PDF)
+    ]
+    total_bytes = sum(f.size_bytes for f in target_files)
+    if total_bytes > settings.MAX_COMBINED_UPLOAD_SIZE_BYTES * 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Aggregate archive size exceeds streaming limit.",
+        )
+
+    spool = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
+    manifest = []
+    used_arcnames = set()
+    with zipfile.ZipFile(spool, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for f in target_files:
+            cat = _resolve_doc_category(f)
+            safe_name = re.sub(r"[^a-zA-Z0-9._ -]", "_", os.path.basename(f.filename or f"file_{f.id}"))
+            arcname = f"{cat}/{safe_name}"
+            if arcname in used_arcnames:
+                arcname = f"{cat}/v{getattr(f, 'version_number', 1)}_{f.id}_{safe_name}"
+            used_arcnames.add(arcname)
+            try:
+                raw = storage_service.read_file_bytes(f.stored_path)
+                zf.writestr(arcname, raw)
+                manifest.append(
+                    {
+                        "id": f.id,
+                        "archive_path": arcname,
+                        "original_filename": f.filename,
+                        "category": cat,
+                        "size_bytes": f.size_bytes,
+                        "checksum": getattr(f, "file_checksum", None),
+                        "uploaded_at": f.created_at.isoformat() if f.created_at else None,
+                    }
+                )
+            except Exception:
+                continue
+        zf.writestr("MANIFEST.json", json.dumps(manifest, indent=2))
+
+    spool.seek(0)
+
+    def _iter_spool():
+        try:
+            while True:
+                chunk = spool.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            spool.close()
+
+    zip_filename = f"{req.order_ref}_documents.zip"
+    return StreamingResponse(
+        _iter_spool(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{zip_filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/{customer_id}/requests/{request_id}/payments")

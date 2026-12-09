@@ -47,6 +47,13 @@ export const adminApi = {
     (await api.get(`/admin/customers/${customerId}/requests/${requestId}/workspace`)).data,
   getWorkspaceDocuments: async (customerId, requestId) =>
     (await api.get(`/admin/customers/${customerId}/requests/${requestId}/documents`)).data,
+  downloadWorkspaceDocumentsZip: async (customerId, requestId) =>
+    (
+      await api.get(`/admin/customers/${customerId}/requests/${requestId}/documents/zip`, {
+        responseType: 'blob',
+        timeout: API_TIMEOUTS.DOWNLOAD,
+      })
+    ).data,
   getWorkspacePayments: async (customerId, requestId) =>
     (await api.get(`/admin/customers/${customerId}/requests/${requestId}/payments`)).data,
   getWorkspaceMessages: async (customerId, requestId) =>

@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     MONGODB_DB_NAME: str = os.getenv("MONGODB_DB_NAME", "marginly")
     UPLOAD_DIR: str = os.path.join(BASE_DIR, "uploads")
     MAX_UPLOAD_SIZE_BYTES: int = 20 * 1024 * 1024  # 20 MB max
+    MAX_FILES_PER_REQUEST: int = 20
+    MAX_COMBINED_UPLOAD_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB combined max
     MAX_DECOMPRESSED_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB max for OOXML zip archives
     MAX_PDF_PAGES: int = 1000
     ALLOWED_EXTENSIONS: list[str] = ["pdf", "docx", "xlsx", "csv", "png", "jpg", "jpeg"]

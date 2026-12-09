@@ -5,6 +5,8 @@ import { paymentsApi } from '../api/payments';
 import { resolveApiUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { getApiErrorInfo } from '../lib/authErrors';
+import { MultiFileUploader } from '../components/MultiFileUploader';
+import { PdfPreviewModal } from '../components/PdfPreviewModal';
 import { 
   FileText, 
   Clock, 
@@ -40,15 +42,21 @@ export const RequestDetail = () => {
   const [screenshotFile, setScreenshotFile] = useState(null);
   const [paymentError, setPaymentError] = useState('');
   const [copiedField, setCopiedField] = useState('');
+  const [customerFiles, setCustomerFiles] = useState([]);
+  const [extraFileItems, setExtraFileItems] = useState([]);
+  const [uploadingExtra, setUploadingExtra] = useState(false);
+  const [pdfModal, setPdfModal] = useState({ open: false, title: '', viewUrl: '', downloadUrl: '' });
 
   const fetchDetails = useCallback(async () => {
     try {
-      const [data, commData] = await Promise.all([
+      const [data, commData, filesData] = await Promise.all([
         requestsApi.getRequestDetail(id),
         requestsApi.getComments(id),
+        requestsApi.listFiles(id).catch(() => []),
       ]);
       setRequest(data);
       setComments(commData);
+      setCustomerFiles(Array.isArray(filesData) ? filesData : []);
 
       const sideTasks = [];
       if (['ready', 'payment_submitted', 'paid', 'delivered'].includes(data.status)) {
@@ -591,6 +599,122 @@ export const RequestDetail = () => {
         </div>
       )}
 
+      {/* SECTION 2B: UPLOADED RESEARCH DOCUMENTS & ADDITIONAL MATERIALS */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h2 className="text-base font-bold text-slate-900 flex items-center space-x-2">
+            <FileText className="w-4 h-4 text-brand-600" />
+            <span>Uploaded Research Documents ({customerFiles.length})</span>
+          </h2>
+          <span className="text-xs text-slate-500">
+            {request.status === 'submitted'
+              ? 'You can add or remove files before editorial work begins.'
+              : 'Original files are locked; you may still upload additional supporting documents.'}
+          </span>
+        </div>
+
+        {customerFiles.length === 0 ? (
+          <p className="text-xs text-slate-400 italic">No customer documents uploaded yet.</p>
+        ) : (
+          <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+            {customerFiles.map((f) => (
+              <div key={f.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-slate-50/40">
+                <div>
+                  <p className="font-semibold text-slate-900">{f.filename}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {f.document_category.replace(/_/g, ' ')} • {(f.size_bytes / 1024).toFixed(1)} KB • v{f.version_number}
+                  </p>
+                  {f.instructions && <p className="text-[11px] text-slate-600 italic mt-0.5">{f.instructions}</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {f.view_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfModal({
+                          open: true,
+                          title: f.filename,
+                          viewUrl: f.view_url,
+                          downloadUrl: resolveApiUrl(f.download_url),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-semibold"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Preview</span>
+                    </button>
+                  )}
+                  <a
+                    href={resolveApiUrl(f.download_url)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg font-semibold"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download</span>
+                  </a>
+                  {request.status === 'submitted' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await requestsApi.deleteFile(id, f.id);
+                          fetchDetails();
+                        } catch (err) {
+                          setError(err.response?.data?.detail || 'Cannot remove file.');
+                        }
+                      }}
+                      className="px-2 py-1 text-red-600 hover:bg-red-50 rounded font-semibold"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!['rejected', 'cancelled', 'completed'].includes(request.status) && (
+          <div className="pt-2 space-y-3">
+            <p className="text-xs font-semibold text-slate-700">Upload Additional Supporting Documents</p>
+            <MultiFileUploader
+              items={extraFileItems}
+              setItems={setExtraFileItems}
+              disabled={uploadingExtra}
+            />
+            {extraFileItems.some((it) => it.status !== 'uploaded') && (
+              <button
+                type="button"
+                disabled={uploadingExtra}
+                onClick={async () => {
+                  setUploadingExtra(true);
+                  setError('');
+                  try {
+                    for (const it of extraFileItems) {
+                      if (it.status === 'uploaded') continue;
+                      const fd = new FormData();
+                      fd.append('file', it.file);
+                      fd.append('document_category', it.category);
+                      if (it.instructions?.trim()) fd.append('instructions', it.instructions.trim());
+                      await requestsApi.uploadFiles(id, fd);
+                    }
+                    setExtraFileItems([]);
+                    setSuccessMsg('Additional supporting documents uploaded.');
+                    fetchDetails();
+                  } catch (err) {
+                    setError(err.response?.data?.detail || 'Failed to upload additional document.');
+                  } finally {
+                    setUploadingExtra(false);
+                  }
+                }}
+                className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold disabled:opacity-50"
+              >
+                {uploadingExtra ? 'Uploading...' : 'Upload Additional Documents'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* SECTION 3: EDITORIAL COMMENTS & DOUBLE-BLIND DISCUSSION */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -643,6 +767,14 @@ export const RequestDetail = () => {
           </button>
         </form>
       </div>
+
+      <PdfPreviewModal
+        open={pdfModal.open}
+        title={pdfModal.title}
+        viewUrl={pdfModal.viewUrl}
+        downloadUrl={pdfModal.downloadUrl}
+        onClose={() => setPdfModal({ open: false, title: '', viewUrl: '', downloadUrl: '' })}
+      />
     </div>
   );
 };

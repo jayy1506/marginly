@@ -3,8 +3,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File as FastAPIFile, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, joinedload
+
+from app.core.config import settings
 
 from app.core.deps import get_current_user, get_db, require_verified_user
 from app.core.sanitizer import sanitize_text
@@ -388,11 +391,30 @@ def get_request_detail(
     return serialize_request(req, db)
 
 
+_CATEGORY_MAP = {
+    "main_manuscript": "original_manuscripts",
+    "original_manuscripts": "original_manuscripts",
+    "reference_paper": "reference_documents",
+    "reference_documents": "reference_documents",
+    "journal_guidelines": "journal_guidelines",
+    "university_guidelines": "journal_guidelines",
+    "research_data": "research_datasets",
+    "research_datasets": "research_datasets",
+    "reviewer_feedback": "supporting_materials",
+    "tables_and_figures": "tables_and_figures",
+    "supporting_material": "supporting_materials",
+    "supporting_materials": "supporting_materials",
+    "other": "supporting_materials",
+}
+
+
 @router.post("/{id}/files")
 def upload_request_files(
     id: int,
     file: UploadFile = FastAPIFile(...),
     kind: str = Form("manuscript"),
+    document_category: str | None = Form(None),
+    instructions: str | None = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -403,20 +425,70 @@ def upload_request_files(
             detail="Request not found",
         )
 
-    if req.status == RequestStatus.REJECTED and current_user.role != UserRole.ADMIN:
+    if req.status in (RequestStatus.REJECTED, RequestStatus.CANCELLED) and current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot upload files to a rejected request.",
+            detail=f"Cannot upload files to a {req.status.value} request.",
         )
 
-    file_kind = FileKind.FORMATTING_GUIDELINES if kind == "formatting_guidelines" else FileKind.MANUSCRIPT
-    category = "journal_guidelines" if file_kind == FileKind.FORMATTING_GUIDELINES else "original_manuscripts"
-    existing_count = (
+    existing_customer_files = (
         db.query(FileModel)
-        .filter(FileModel.request_id == req.id, FileModel.file_kind == file_kind)
-        .count()
+        .filter(
+            FileModel.request_id == req.id,
+            FileModel.file_kind.in_([FileKind.MANUSCRIPT, FileKind.FORMATTING_GUIDELINES]),
+        )
+        .all()
     )
-    orig_name, rel_path, size_b, mime = storage_service.validate_and_save(file, subfolder=f"requests/{id}")
+    if len(existing_customer_files) >= settings.MAX_FILES_PER_REQUEST:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Maximum {settings.MAX_FILES_PER_REQUEST} files allowed per manuscript request.",
+        )
+    current_combined_bytes = sum(f.size_bytes for f in existing_customer_files)
+
+    file_kind = FileKind.FORMATTING_GUIDELINES if kind == "formatting_guidelines" else FileKind.MANUSCRIPT
+    raw_cat = (document_category or "").strip().lower()
+    if raw_cat in _CATEGORY_MAP:
+        category = _CATEGORY_MAP[raw_cat]
+    else:
+        category = "journal_guidelines" if file_kind == FileKind.FORMATTING_GUIDELINES else "original_manuscripts"
+
+    existing_cat_count = sum(
+        1 for f in existing_customer_files if (f.document_category or "original_manuscripts") == category
+    )
+    orig_name, rel_path, size_b, mime, raw_bytes = storage_service.validate_and_save(
+        file,
+        subfolder=f"requests/{id}",
+        return_bytes=True,
+    )
+
+    if current_combined_bytes + size_b > settings.MAX_COMBINED_UPLOAD_SIZE_BYTES:
+        storage_service.delete_file(rel_path)
+        limit_mb = settings.MAX_COMBINED_UPLOAD_SIZE_BYTES // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Combined file size exceeds maximum allowed limit of {limit_mb} MB.",
+        )
+
+    checksum = storage_service.compute_sha256(raw_bytes)
+    duplicate = (
+        db.query(FileModel)
+        .filter(
+            FileModel.request_id == req.id,
+            FileModel.file_checksum == checksum,
+            FileModel.document_category == category,
+        )
+        .first()
+    )
+    if duplicate:
+        storage_service.delete_file(rel_path)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Duplicate file '{orig_name}' has already been uploaded in this category.",
+        )
+
+    is_additional = req.status != RequestStatus.SUBMITTED
+    clean_instructions = sanitize_text(instructions) if instructions else None
 
     try:
         db_file = FileModel(
@@ -428,16 +500,19 @@ def upload_request_files(
             mime_type=mime,
             size_bytes=size_b,
             document_category=category,
-            version_number=existing_count + 1,
+            instructions=clean_instructions,
+            version_number=existing_cat_count + 1,
             validation_status="validated",
+            storage_status="stored",
+            file_checksum=checksum,
         )
         db.add(db_file)
         db.add(
             AuditLog(
                 admin_email=current_user.email,
                 request_id=req.id,
-                action="ORIGINAL_FILES_UPLOADED",
-                details=f"Uploaded {orig_name} ({category}, v{existing_count + 1}).",
+                action="ADDITIONAL_DOCUMENT_UPLOADED" if is_additional else "ORIGINAL_FILES_UPLOADED",
+                details=f"Uploaded {orig_name} ({category}, v{existing_cat_count + 1}, {size_b} bytes).",
             )
         )
         db.commit()
@@ -451,9 +526,140 @@ def upload_request_files(
         "id": db_file.id,
         "filename": db_file.filename,
         "file_kind": db_file.file_kind,
+        "mime_type": db_file.mime_type,
+        "size_bytes": db_file.size_bytes,
         "document_category": db_file.document_category,
+        "instructions": db_file.instructions,
         "version_number": db_file.version_number,
+        "validation_status": db_file.validation_status,
+        "storage_status": db_file.storage_status,
+        "file_checksum": db_file.file_checksum,
+        "created_at": db_file.created_at,
     }
+
+
+@router.get("/{id}/files")
+def list_request_files(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    req = db.query(Request).filter(Request.id == id).first()
+    if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+
+    files = (
+        db.query(FileModel)
+        .filter(
+            FileModel.request_id == req.id,
+            FileModel.file_kind.in_([FileKind.MANUSCRIPT, FileKind.FORMATTING_GUIDELINES]),
+        )
+        .order_by(FileModel.created_at.asc())
+        .all()
+    )
+    return [
+        {
+            "id": f.id,
+            "filename": f.filename,
+            "file_kind": f.file_kind.value,
+            "mime_type": f.mime_type,
+            "size_bytes": f.size_bytes,
+            "document_category": f.document_category or "original_manuscripts",
+            "instructions": f.instructions,
+            "version_number": getattr(f, "version_number", 1) or 1,
+            "validation_status": getattr(f, "validation_status", "validated") or "validated",
+            "storage_status": getattr(f, "storage_status", "stored") or "stored",
+            "file_checksum": getattr(f, "file_checksum", None),
+            "created_at": f.created_at,
+            "download_url": storage_service.generate_signed_download_url(f.id, current_user.id),
+            "view_url": (
+                f"{settings.API_V1_STR}/requests/{req.id}/files/{f.id}/view"
+                if f.mime_type == "application/pdf"
+                else None
+            ),
+        }
+        for f in files
+    ]
+
+
+@router.get("/{id}/files/{file_id}/view")
+def view_request_file_pdf(
+    id: int,
+    file_id: int,
+    token: str | None = Query(None),
+    auth_cred: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
+    db: Session = Depends(get_db),
+):
+    """Authorized inline PDF viewer endpoint for customer-uploaded documents."""
+    user: User | None = None
+    if auth_cred is not None:
+        user = get_current_user(auth_cred=auth_cred, db=db)
+    elif token:
+        parsed = storage_service.verify_signed_token_payload(token, expected_purpose="view")
+        if not parsed or parsed[0] != file_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired view token.")
+        user = db.query(User).filter(User.id == parsed[1]).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required to view document.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    req = db.query(Request).filter(Request.id == id).first()
+    if not req or (req.user_id != user.id and user.role != UserRole.ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+
+    file_record = db.query(FileModel).filter(FileModel.id == file_id, FileModel.request_id == req.id).first()
+    if not file_record or file_record.file_kind not in (FileKind.MANUSCRIPT, FileKind.FORMATTING_GUIDELINES):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    if file_record.mime_type != "application/pdf":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inline preview is only supported for PDF files.")
+
+    return storage_service.serve_file_response(
+        stored_path=file_record.stored_path,
+        filename=file_record.filename,
+        media_type="application/pdf",
+        as_attachment=False,
+    )
+
+
+@router.delete("/{id}/files/{file_id}")
+def delete_request_file(
+    id: int,
+    file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    req = db.query(Request).filter(Request.id == id).first()
+    if not req or (req.user_id != current_user.id and current_user.role != UserRole.ADMIN):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+
+    if req.status != RequestStatus.SUBMITTED and current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Files cannot be removed once editorial work has started.",
+        )
+
+    file_record = db.query(FileModel).filter(FileModel.id == file_id, FileModel.request_id == req.id).first()
+    if not file_record or file_record.file_kind not in (FileKind.MANUSCRIPT, FileKind.FORMATTING_GUIDELINES):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+
+    stored_path = file_record.stored_path
+    fname = file_record.filename
+    db.delete(file_record)
+    db.add(
+        AuditLog(
+            admin_email=current_user.email,
+            request_id=req.id,
+            action="REQUEST_FILE_REMOVED",
+            details=f"Removed file {fname}.",
+        )
+    )
+    db.commit()
+    storage_service.delete_file(stored_path)
+    return {"status": "deleted", "id": file_id}
 
 
 @router.get("/{id}/preview")

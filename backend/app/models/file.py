@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Enum as SQLEnum
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -24,8 +24,11 @@ class File(Base):
     mime_type = Column(String(100), nullable=False)
     size_bytes = Column(Integer, nullable=False)
     document_category = Column(String(64), nullable=True)
+    instructions = Column(Text, nullable=True)
     version_number = Column(Integer, default=1, nullable=False)
     validation_status = Column(String(32), default="validated", nullable=False)
+    storage_status = Column(String(32), default="stored", nullable=False)
+    file_checksum = Column(String(64), nullable=True, index=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
     request = relationship("Request", back_populates="files")

@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { requestsApi } from '../api/requests';
+import { MultiFileUploader } from '../components/MultiFileUploader';
 import { 
   articleSchema, 
   journalPaperSchema, 
@@ -27,11 +28,13 @@ export const NewRequest = () => {
   const { user, isEmailVerified, resendVerification, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [track, setTrack] = useState('article');
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileItems, setFileItems] = useState([]);
+  const [draftRequestId, setDraftRequestId] = useState(null);
   const [fileError, setFileError] = useState('');
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
+  const controllersRef = useRef({});
 
   // Active Zod schema based on track
   const activeSchema = {
@@ -58,60 +61,119 @@ export const NewRequest = () => {
   const handleTrackChange = (newTrack) => {
     setTrack(newTrack);
     reset({ original_work_confirmed: false, deadline: '', notes: '' });
-    setSelectedFile(null);
+    setFileItems([]);
+    setDraftRequestId(null);
     setFileError('');
     setServerError('');
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (file.size > 20 * 1024 * 1024) {
-      setFileError('File exceeds 20 MB limit.');
-      setSelectedFile(null);
-      return;
+  const uploadSingleItem = async (reqId, item) => {
+    const controller = new AbortController();
+    controllersRef.current[item.id] = controller;
+    setFileItems((prev) =>
+      prev.map((x) => (x.id === item.id ? { ...x, status: 'uploading', progress: 0, error: '' } : x))
+    );
+    try {
+      const formData = new FormData();
+      formData.append('file', item.file);
+      formData.append(
+        'kind',
+        item.category === 'journal_guidelines' || item.category === 'university_guidelines'
+          ? 'formatting_guidelines'
+          : 'manuscript'
+      );
+      formData.append('document_category', item.category);
+      if (item.instructions?.trim()) {
+        formData.append('instructions', item.instructions.trim());
+      }
+      await requestsApi.uploadFiles(reqId, formData, {
+        signal: controller.signal,
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            const pct = Math.min(99, Math.round((evt.loaded * 100) / evt.total));
+            setFileItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, progress: pct } : x)));
+          }
+        },
+      });
+      setFileItems((prev) =>
+        prev.map((x) => (x.id === item.id ? { ...x, status: 'uploaded', progress: 100, error: '' } : x))
+      );
+      return true;
+    } catch (err) {
+      const cancelled = err.name === 'CanceledError' || err.code === 'ERR_CANCELED';
+      const msg = cancelled ? 'Upload cancelled.' : err.response?.data?.detail || err.message || 'Upload failed.';
+      setFileItems((prev) =>
+        prev.map((x) =>
+          x.id === item.id ? { ...x, status: cancelled ? 'cancelled' : 'failed', progress: null, error: msg } : x
+        )
+      );
+      return false;
+    } finally {
+      delete controllersRef.current[item.id];
     }
+  };
 
-    const allowed = ['pdf', 'docx', 'xlsx', 'csv', 'png', 'jpg', 'jpeg'];
-    const ext = file.name.split('.').pop().toLowerCase();
-    if (!allowed.includes(ext)) {
-      setFileError(`Unsupported format .${ext}. Allowed: PDF, DOCX, XLSX, CSV, PNG, JPG.`);
-      setSelectedFile(null);
-      return;
-    }
+  const uploadWithConcurrency = async (reqId, pendingItems, concurrency = 2) => {
+    let idx = 0;
+    const workers = Array.from({ length: Math.min(concurrency, pendingItems.length) }, async () => {
+      while (idx < pendingItems.length) {
+        const current = pendingItems[idx++];
+        await uploadSingleItem(reqId, current);
+      }
+    });
+    await Promise.all(workers);
+  };
 
-    setFileError('');
-    setSelectedFile(file);
+  const handleRetryFile = async (itemId) => {
+    if (!draftRequestId) return;
+    const target = fileItems.find((x) => x.id === itemId);
+    if (!target) return;
+    await uploadSingleItem(draftRequestId, target);
+  };
+
+  const handleCancelFile = (itemId) => {
+    controllersRef.current[itemId]?.abort();
   };
 
   const onSubmit = async (data) => {
     setServerError('');
-    if (!selectedFile) {
-      setFileError('Please attach your research data, notes, or source material file.');
+    if (fileItems.length === 0) {
+      setFileError('Please attach at least one research document or supporting material file.');
       return;
     }
+    setFileError('');
 
     setLoading(true);
     try {
-      let createdRequest = null;
-      if (track === 'article') {
-        createdRequest = await requestsApi.submitArticle(data);
-      } else if (track === 'journal_paper') {
-        createdRequest = await requestsApi.submitJournal(data);
-      } else if (track === 'thesis') {
-        createdRequest = await requestsApi.submitThesis(data);
-      } else if (track === 'project') {
-        createdRequest = await requestsApi.submitProject(data);
+      let reqId = draftRequestId;
+      if (!reqId) {
+        let createdRequest = null;
+        if (track === 'article') {
+          createdRequest = await requestsApi.submitArticle(data);
+        } else if (track === 'journal_paper') {
+          createdRequest = await requestsApi.submitJournal(data);
+        } else if (track === 'thesis') {
+          createdRequest = await requestsApi.submitThesis(data);
+        } else if (track === 'project') {
+          createdRequest = await requestsApi.submitProject(data);
+        }
+        reqId = createdRequest.id;
+        setDraftRequestId(reqId);
       }
 
-      // Upload manuscript file
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-      formData.append('kind', 'manuscript');
-      await requestsApi.uploadFiles(createdRequest.id, formData);
+      const toUpload = fileItems.filter((it) => it.status !== 'uploaded');
+      await uploadWithConcurrency(reqId, toUpload, 2);
 
-      navigate(`/requests/${createdRequest.id}`);
+      // Check latest state via callback or navigate only if none failed
+      setFileItems((latest) => {
+        const hasFailures = latest.some((it) => it.status !== 'uploaded');
+        if (!hasFailures) {
+          navigate(`/requests/${reqId}`);
+        } else {
+          setServerError('Some files failed to upload. Retry the failed files below without re-submitting your request.');
+        }
+        return latest;
+      });
     } catch (err) {
       setServerError(err.response?.data?.detail || err.message || 'Failed to submit research request.');
     } finally {
@@ -496,36 +558,18 @@ export const NewRequest = () => {
         </div>
 
         {/* File Upload Section */}
-        <div className="pt-2 border-t border-slate-100">
-          <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-2">
-            Upload Research Materials / Raw Data / Draft Notes (.pdf, .docx, .xlsx, .csv — max 20 MB) *
+        <div className="pt-2 border-t border-slate-100 space-y-2">
+          <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider">
+            Research Documents &amp; Supporting Materials (.pdf, .docx, .xlsx, .csv, .png, .jpg — max 20 files, 20 MB/file, 100 MB total) *
           </label>
-          <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-brand-500 bg-slate-50/50 transition">
-            <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-            <input
-              type="file"
-              id="file-upload"
-              onChange={handleFileChange}
-              accept=".pdf,.docx,.xlsx,.csv,.png,.jpg,.jpeg"
-              className="hidden"
-            />
-            <label
-              htmlFor="file-upload"
-              className="cursor-pointer inline-flex items-center space-x-1.5 px-4 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition"
-            >
-              <span>Choose Document</span>
-            </label>
-            {selectedFile ? (
-              <p className="text-xs text-brand-600 font-semibold mt-2">
-                Selected: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)
-              </p>
-            ) : (
-              <p className="text-xs text-slate-500 mt-2">
-                PDF, Word document, or spreadsheet up to 20 MB
-              </p>
-            )}
-            {fileError && <p className="text-xs text-red-500 font-semibold mt-1">{fileError}</p>}
-          </div>
+          <MultiFileUploader
+            items={fileItems}
+            setItems={setFileItems}
+            onRetryFile={handleRetryFile}
+            onCancelFile={handleCancelFile}
+            disabled={loading}
+          />
+          {fileError && <p className="text-xs text-red-500 font-semibold mt-1">{fileError}</p>}
         </div>
 
         {/* Mandatory Academic Integrity Checkbox */}

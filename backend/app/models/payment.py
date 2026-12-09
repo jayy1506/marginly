@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, TypeDecorator
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -15,6 +15,27 @@ class PaymentStatus(str, enum.Enum):
     REFUNDED = "refunded"
 
 
+class CaseInsensitivePaymentStatus(TypeDecorator):
+    """Stores lowercase PaymentStatus values while safely reading legacy uppercase DB rows."""
+
+    impl = String(32)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if isinstance(value, PaymentStatus):
+            return value.value
+        return PaymentStatus(str(value).strip().lower()).value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if isinstance(value, PaymentStatus):
+            return value
+        return PaymentStatus(str(value).strip().lower())
+
+
 class Payment(Base):
     __tablename__ = "payments"
 
@@ -26,7 +47,7 @@ class Payment(Base):
     received_amount = Column(Integer, default=0, nullable=False)
     screenshot_path = Column(String(500), nullable=True)
     status = Column(
-        SQLEnum(PaymentStatus, values_callable=lambda obj: [e.value for e in obj], native_enum=False),
+        CaseInsensitivePaymentStatus(),
         default=PaymentStatus.SUBMITTED,
         nullable=False,
         index=True,

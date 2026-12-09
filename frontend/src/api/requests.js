@@ -18,6 +18,8 @@ export const requestsApi = {
 
   getMyRequests: async () => (await api.get('/requests')).data,
   getRequestDetail: async (id) => (await api.get(`/requests/${id}`)).data,
+  listFiles: async (id) => (await api.get(`/requests/${id}/files`)).data,
+  deleteFile: async (id, fileId) => (await api.delete(`/requests/${id}/files/${fileId}`)).data,
   
   getPreviewUrl: (id) => `${api.defaults.baseURL}/requests/${id}/preview`,
   getDeliverables: async (id) => (await api.get(`/requests/${id}/deliverables`)).data,
