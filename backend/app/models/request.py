@@ -54,6 +54,16 @@ class Request(Base):
     # JSON formatted metadata specific to each service form
     metadata_json = Column(Text, nullable=True)
 
+    # Immutable versioned original submission snapshot & editorial workspace state
+    original_submission_json = Column(Text, nullable=True)
+    submission_version = Column(Integer, default=1, nullable=False)
+    schema_version = Column(String(16), default="1.0", nullable=False)
+    updated_requirements_json = Column(Text, nullable=True)
+    editorial_checklist_json = Column(Text, nullable=True)
+    internal_notes = Column(Text, nullable=True)
+    review_observations = Column(Text, nullable=True)
+    progress_percent = Column(Integer, default=0, nullable=False)
+
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), onupdate=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
@@ -62,3 +72,4 @@ class Request(Base):
     files = relationship("File", back_populates="request", cascade="all, delete-orphan")
     comments = relationship("Comment", back_populates="request", cascade="all, delete-orphan")
     audit_logs = relationship("AuditLog", back_populates="request", cascade="all, delete-orphan")
+    revisions = relationship("ManuscriptRevision", back_populates="request", cascade="all, delete-orphan", order_by="ManuscriptRevision.revision_number.desc()")

@@ -1,0 +1,114 @@
+[
+  {
+    "bug_id": "BUG-001",
+    "name": "AuthInput missing React.forwardRef broke React Hook Form input binding",
+    "category": "Frontend / Form Binding",
+    "severity": "P1",
+    "affected_files": ["frontend/src/components/auth/AuthInput.jsx"],
+    "root_cause": "AuthInput was a plain function component without React.forwardRef, dropping RHF register() refs.",
+    "fix_implemented": "Wrapped AuthInput in React.forwardRef and attached ref to the inner <input>.",
+    "regression_test": "frontend/src/Auth.test.jsx (Login, Register, ForgotPassword submission tests)",
+    "status": "Fixed & Verified",
+    "remaining_risks": "None"
+  },
+  {
+    "bug_id": "BUG-002",
+    "name": "Missing frontend/.env.production caused local/CI builds to target localhost:8000",
+    "category": "Deployment / Configuration",
+    "severity": "P1",
+    "affected_files": ["frontend/.env.production"],
+    "root_cause": "frontend/ only shipped .env.example (localhost:8000), so vite build fell back to http://localhost:8000/api/v1.",
+    "fix_implemented": "Created frontend/.env.production with VITE_API_URL=https://marginly-lmkl.onrender.com/api/v1.",
+    "regression_test": "Verified marginly-lmkl.onrender.com/api/v1 in built frontend/dist/assets/index-D12hMzq_.js",
+    "status": "Fixed & Verified (pending Wrangler redeploy)",
+    "remaining_risks": "Live Cloudflare Workers still serves prior bundle until deployed with user approval."
+  },
+  {
+    "bug_id": "BUG-003",
+    "name": "Undifferentiated network/timeout/cold-start auth errors and missing Axios timeout",
+    "category": "Frontend / API Reliability",
+    "severity": "P2",
+    "affected_files": [
+      "frontend/src/api/client.js",
+      "frontend/src/lib/authErrors.js",
+      "frontend/src/components/auth/AuthErrorMessage.jsx",
+      "frontend/src/pages/Login.jsx",
+      "frontend/src/pages/Register.jsx",
+      "frontend/src/pages/ForgotPassword.jsx"
+    ],
+    "root_cause": "Axios had no timeout and auth pages collapsed ERR_NETWORK, timeouts, and 502-504 into one generic network message with no Retry or warm-up.",
+    "fix_implemented": "Added 30s Axios timeout, warmUpBackend() health ping, getAuthErrorInfo() classifier, and manual Retry button.",
+    "regression_test": "frontend/src/Auth.test.jsx (getAuthErrorInfo & cold-start Retry flow)",
+    "status": "Fixed & Verified",
+    "remaining_risks": "Render free/starter cold starts exceeding 30s require user Retry click."
+  },
+  {
+    "bug_id": "BUG-004",
+    "name": "CSV formula injection risk in admin transaction and lead CSV exports",
+    "category": "Security / Injection (CWE-1236)",
+    "severity": "P2",
+    "affected_files": [
+      "backend/app/core/sanitizer.py",
+      "backend/app/routers/commercial.py",
+      "backend/app/routers/growth.py"
+    ],
+    "root_cause": "User-supplied strings (lead name, UTM source, order_ref, UTR) were written to csv.writer without neutralizing leading =, +, -, @, tab, or CR.",
+    "fix_implemented": "Added sanitize_csv_cell() in backend/app/core/sanitizer.py and applied it to export_transactions_csv and export_leads_csv.",
+    "regression_test": "backend/tests/test_growth_engine.py::test_lead_capture_crm_and_export_authorization",
+    "status": "Fixed & Verified",
+    "remaining_risks": "None"
+  },
+  {
+    "bug_id": "BUG-005",
+    "name": "Silent try-except-pass on pricing_config and feature_flags JSON parsing",
+    "category": "Backend / Observability (Ruff S110)",
+    "severity": "P3",
+    "affected_files": ["backend/app/routers/commercial.py"],
+    "root_cause": "Malformed JSON in SystemSetting silently fell back without logging.",
+    "fix_implemented": "Replaced pass with logger.warning(...) in _get_pricing_config and get_feature_flags.",
+    "regression_test": "Verified via Ruff S110 check (0 remaining S110 warnings) and backend_pytest.",
+    "status": "Fixed & Verified",
+    "remaining_risks": "None"
+  },
+  {
+    "bug_id": "BUG-006",
+    "name": "Vitest auth tests failed under Node 22 jsdom due to unstubbed localStorage and missing cleanup",
+    "category": "QA / Test Suite",
+    "severity": "P3",
+    "affected_files": ["frontend/src/Auth.test.jsx"],
+    "root_cause": "Node 22 experimental localStorage warning left localStorage undefined in jsdom and globals=false skipped auto-cleanup.",
+    "fix_implemented": "Stubbed globalThis.localStorage and added afterEach(cleanup) in Auth.test.jsx.",
+    "regression_test": "frontend_vitest (2 files, 11 tests passed)",
+    "status": "Fixed & Verified",
+    "remaining_risks": "None"
+  },
+  {
+    "bug_id": "BUG-007",
+    "name": "12 npm dependency vulnerabilities in frontend lockfile (2 critical, 6 high, 4 moderate)",
+    "category": "Supply Chain / Dependencies",
+    "severity": "P2",
+    "affected_files": ["frontend/package-lock.json"],
+    "root_cause": "Transitive dev/build dependency advisories reported by npm audit.",
+    "fix_implemented": "Not blindly upgraded per audit rule against breaking dependency upgrades.",
+    "regression_test": "npm audit --json",
+    "status": "Open (Requires planned dependency review)",
+    "remaining_risks": "Review npm audit details before running npm audit fix."
+  },
+  {
+    "bug_id": "BUG-008",
+    "name": "Unused backend security helper module (backend/app/core/security.py) and 6 unused imports",
+    "category": "Code Quality / Maintainability",
+    "severity": "P4",
+    "affected_files": [
+      "backend/app/core/security.py",
+      "backend/app/models/commercial.py",
+      "backend/app/schemas/request.py",
+      "backend/app/services/academic_tools.py"
+    ],
+    "root_cause": "Legacy local JWT helpers retained alongside Firebase-proxied auth; minor unused imports.",
+    "fix_implemented": "Cleaned unused imports in commercial.py and growth.py; retained security.py for backward compatibility.",
+    "regression_test": "Ruff F401 scan",
+    "status": "Partially Fixed (6 F401 remaining)",
+    "remaining_risks": "No runtime or security impact."
+  }
+]

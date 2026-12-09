@@ -1,0 +1,30 @@
+{
+  "timestamp": "2026-12-09T15:08:55Z",
+  "stages": [
+    {
+      "name": "validate_environment",
+      "status": "PASSED",
+      "returncode": 0,
+      "duration_sec": 0.85
+    },
+    {
+      "name": "backend_pytest",
+      "status": "PASSED",
+      "returncode": 0,
+      "duration_sec": 58.11
+    },
+    {
+      "name": "frontend_vitest",
+      "status": "PASSED",
+      "returncode": 0,
+      "duration_sec": 39.72
+    },
+    {
+      "name": "frontend_build",
+      "status": "PASSED",
+      "returncode": 0,
+      "duration_sec": 19.67
+    }
+  ],
+  "all_passed": true
+}

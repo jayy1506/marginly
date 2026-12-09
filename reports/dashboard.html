@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Marginly QA & Release Dashboard</title>
+<style>body{font-family:Inter,Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:32px;max-width:960px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px}
+.val{font-size:26px;font-weight:800;margin-top:6px}.ok{color:#059669}.warn{color:#d97706}</style></head>
+<body><h1>Marginly Autonomous Validation Dashboard</h1>
+<p>Backend Pytest + Vitest + Production Smoke + OpenAPI Contract Verification</p>
+<div class="grid">
+  <div class="card"><div>Backend Tests</div><div class="val ok">50 / 50</div></div>
+  <div class="card"><div>Backend Coverage</div><div class="val ok">86.87%</div></div>
+  <div class="card"><div>OpenAPI Paths</div><div class="val">100</div></div>
+  <div class="card"><div>API Operations</div><div class="val">104</div></div>
+  <div class="card"><div>Frontend Vitest</div><div class="val ok">4 / 4</div></div>
+  <div class="card"><div>Bugs Fixed</div><div class="val ok">4</div></div>
+  <div class="card"><div>Failed Tests</div><div class="val">0</div></div>
+  <div class="card"><div>Release Gate</div><div class="val warn">CONDITIONAL GO</div></div>
+</div></body></html>

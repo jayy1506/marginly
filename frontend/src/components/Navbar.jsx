@@ -1,17 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { BookOpen, LogOut, PlusCircle, LayoutDashboard, Shield, Menu, X, CheckCircle2 } from 'lucide-react';
+import { BookOpen, PlusCircle, LayoutDashboard, Shield, Menu, X } from 'lucide-react';
+import { ProfileDropdown } from './ProfileDropdown';
 
 export const Navbar = () => {
   const { user, isAdmin, logout } = useAuth();
-  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/');
-  };
 
   return (
     <nav className="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
@@ -93,23 +88,7 @@ export const Navbar = () => {
 
                 <div className="h-6 w-px bg-slate-200"></div>
 
-                <div className="flex items-center space-x-3">
-                  <div className="text-right">
-                    <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-                    <span className={`inline-block text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                      isAdmin ? 'bg-purple-100 text-purple-800' : 'bg-slate-100 text-slate-600'
-                    }`}>
-                      {isAdmin ? 'Administrator' : 'Author'}
-                    </span>
-                  </div>
-                  <button
-                    onClick={handleLogout}
-                    title="Sign Out"
-                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </div>
+                <ProfileDropdown user={user} isAdmin={isAdmin} onLogout={logout} />
               </>
             ) : (
               <div className="flex items-center space-x-3">
@@ -129,10 +108,12 @@ export const Navbar = () => {
             )}
           </div>
 
-          {/* Mobile hamburger */}
-          <div className="flex md:hidden items-center">
+          {/* Mobile profile avatar & hamburger */}
+          <div className="flex md:hidden items-center space-x-2">
+            {user && <ProfileDropdown user={user} isAdmin={isAdmin} onLogout={logout} />}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               className="p-2 text-slate-600 hover:text-slate-900 rounded-md"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -144,14 +125,17 @@ export const Navbar = () => {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-2">
-          <Link to="/" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 text-xs font-semibold">Services & Pricing</Link>
+          <Link to="/services" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 text-xs font-semibold">Services &amp; Pricing</Link>
+          <Link to="/tools" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 text-xs font-semibold">Free Tools</Link>
+          <Link to="/help" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 text-xs font-semibold">Help &amp; Support</Link>
+          <Link to="/documentation" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 text-xs font-semibold">Documentation</Link>
           {user ? (
             <>
               {isAdmin ? (
                 <>
-                  <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-purple-800 font-bold bg-purple-50 px-3 rounded-lg text-xs">🛡️ Admin Portal</Link>
+                  <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-purple-800 font-bold bg-purple-50 px-3 rounded-lg text-xs">Admin Operations</Link>
                   <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-slate-700 font-medium px-3 text-xs">Author View</Link>
-                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3 text-xs">Submit Manuscript</Link>
+                  <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3 text-xs">New Submission</Link>
                 </>
               ) : (
                 <>
@@ -159,10 +143,6 @@ export const Navbar = () => {
                   <Link to="/new-request" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-brand-600 font-medium px-3 text-xs">Submit Manuscript</Link>
                 </>
               )}
-              <div className="pt-2 border-t border-slate-100 flex justify-between items-center">
-                <span className="text-xs text-slate-500">{user.email}</span>
-                <button onClick={() => { handleLogout(); setMobileMenuOpen(false); }} className="text-xs text-red-600 font-medium">Logout</button>
-              </div>
             </>
           ) : (
             <div className="pt-2 border-t border-slate-100 space-y-2">

@@ -6,6 +6,10 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
+      },
       colors: {
         brand: {
           50: '#f0f7ff',
@@ -19,7 +23,10 @@ export default {
           800: '#054c85',
           900: '#0a406f',
           950: '#072849',
-        }
+        },
+        emeraldBrand: '#17634D',
+        forest: '#122B2B',
+        ivory: '#F8F9F5',
       }
     },
   },

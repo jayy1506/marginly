@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { requestsApi } from '../api/requests';
+import { getApiErrorInfo } from '../lib/authErrors';
 import { 
   FileText, 
   BookOpen, 
@@ -25,19 +26,41 @@ export const UserDashboard = () => {
   const [error, setError] = useState('');
   const [verificationSent, setVerificationSent] = useState(false);
 
-  useEffect(() => {
-    const fetchRequests = async () => {
-      try {
-        const data = await requestsApi.getMyRequests();
-        setRequests(data);
-      } catch (err) {
-        setError(err.response?.data?.detail || 'Failed to load your requests.');
-      } finally {
-        setLoading(false);
+  const fetchRequests = useCallback(async ({ silent = false } = {}) => {
+    try {
+      const data = await requestsApi.getMyRequests();
+      setRequests(data);
+      setError('');
+    } catch (err) {
+      if (!silent) {
+        setError(getApiErrorInfo(err, 'Failed to load your requests.').message);
       }
-    };
-    fetchRequests();
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchRequests();
+  }, [fetchRequests]);
+
+  useEffect(() => {
+    const hasActive = requests.some((r) => !['delivered', 'rejected', 'paid'].includes(r.status));
+    const onFocus = () => {
+      if (!document.hidden) fetchRequests({ silent: true });
+    };
+    window.addEventListener('focus', onFocus);
+    let timer = null;
+    if (hasActive) {
+      timer = setInterval(() => {
+        if (!document.hidden) fetchRequests({ silent: true });
+      }, 20000);
+    }
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      if (timer) clearInterval(timer);
+    };
+  }, [requests, fetchRequests]);
 
   const getServiceIcon = (type) => {
     switch (type) {

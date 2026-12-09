@@ -53,15 +53,21 @@ def download_file(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
         if file_record.file_kind in (FileKind.DELIVERABLE_PDF, FileKind.DELIVERABLE_DOCX):
-            if req.status not in (RequestStatus.PAID, RequestStatus.DELIVERED):
+            if req.status not in (RequestStatus.PAID, RequestStatus.DELIVERED, RequestStatus.COMPLETED):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Deliverables are locked until payment is verified.",
                 )
-            if not req.payment or req.payment.status != PaymentStatus.VERIFIED:
+            if not req.payment or req.payment.status not in (PaymentStatus.VERIFIED, PaymentStatus.OVERPAYMENT):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Deliverables are locked until payment is verified.",
+                )
+            verified_total = req.payment.received_amount if req.payment.received_amount else req.payment.amount
+            if not req.price or req.price <= 0 or verified_total < req.price:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Deliverables are locked until full payment for the quoted amount is verified.",
                 )
 
     return storage_service.serve_file_response(
@@ -81,17 +87,9 @@ def get_public_qr(filename: str):
     ext = filename.rsplit(".", 1)[-1].lower()
     media_type = "image/png" if ext == "png" else "image/jpeg"
     stored_path = f"uploads/settings/{filename}"
-    try:
-        return storage_service.serve_file_response(
-            stored_path=stored_path,
-            filename=filename,
-            media_type=media_type,
-            as_attachment=False,
-        )
-    except HTTPException:
-        return storage_service.serve_file_response(
-            stored_path=f"firebase://settings/{filename}",
-            filename=filename,
-            media_type=media_type,
-            as_attachment=False,
-        )
+    return storage_service.serve_file_response(
+        stored_path=stored_path,
+        filename=filename,
+        media_type=media_type,
+        as_attachment=False,
+    )

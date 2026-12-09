@@ -34,6 +34,22 @@ def test_lead_capture_crm_and_export_authorization(client):
     csv_res = client.get("/api/v1/admin/leads/export.csv", headers=auth_headers("token-admin"))
     assert csv_res.status_code == 200 and "priya@university.edu" in csv_res.text
 
+    # CSV formula injection regression check
+    inj_res = client.post(
+        "/api/v1/growth/leads",
+        json={
+            "name": "=1+1",
+            "email": "formula@university.edu",
+            "utm_source": "+cmd",
+            "consent": True,
+        },
+    )
+    assert inj_res.status_code == 201
+    csv_inj = client.get("/api/v1/admin/leads/export.csv", headers=auth_headers("token-admin"))
+    assert csv_inj.status_code == 200
+    assert "'=1+1" in csv_inj.text
+    assert "'+cmd" in csv_inj.text
+
 
 def test_manuscript_health_check_and_smart_onboarding(client):
     hc = client.post(

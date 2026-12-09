@@ -2,7 +2,7 @@ import math
 import re
 from collections import Counter
 
-_WORD_RE = re.compile(r"\b[A-Za-z0-9'-]+\b")
+_WORD_RE = re.compile(r"[^\W_]+(?:['-][^\W_]+)*", re.UNICODE)
 _SENTENCE_RE = re.compile(r"[.!?]+(?:\s+|$)")
 _DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Za-z0-9]+\b")
 _NUMERIC_CITE_RE = re.compile(r"\[(\d+(?:\s*[-,]\s*\d+)*)\]")

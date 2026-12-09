@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.deps import get_current_user, get_db, require_verified_user
 from app.core.sanitizer import sanitize_text
+from app.models.audit import AuditLog
 from app.models.comment import Comment
 from app.models.file import File as FileModel
 from app.models.file import FileKind
@@ -60,11 +61,39 @@ def serialize_request(req: Request, db: Session | None = None, base_url: str = "
         deadline=req.deadline,
         notes=req.notes,
         metadata_json=req.metadata_json,
+        submission_version=getattr(req, "submission_version", 1) or 1,
+        schema_version=getattr(req, "schema_version", "1.0") or "1.0",
+        progress_percent=getattr(req, "progress_percent", 0) or 0,
         created_at=req.created_at,
         updated_at=req.updated_at,
         has_preview=has_prev,
         has_deliverables=has_deliv,
         payment_status=payment_st,
+    )
+
+
+def _build_original_snapshot(
+    service_type: ServiceType,
+    user_id: int,
+    title: str,
+    deadline: str | None,
+    notes: str | None,
+    original_work_confirmed: bool,
+    fields: dict,
+) -> str:
+    return json.dumps(
+        {
+            "submission_version": 1,
+            "schema_version": "1.0",
+            "submitted_at": _utcnow_naive().isoformat(),
+            "authoring_user_id": user_id,
+            "service_type": service_type.value,
+            "title": title,
+            "deadline": deadline,
+            "notes": notes,
+            "original_work_confirmed": original_work_confirmed,
+            "fields": fields,
+        }
     )
 
 
@@ -81,20 +110,49 @@ def submit_article_request(
         "citation_style": sanitize_text(data.citation_style),
         "help_needed": sanitize_text(data.help_needed),
         "reference_format_check": data.reference_format_check,
+        "abstract": sanitize_text(data.abstract),
+        "article_type": sanitize_text(data.article_type),
+        "research_methodology": sanitize_text(data.research_methodology),
+        "customer_results": sanitize_text(data.customer_results),
+        "editing_requirements": sanitize_text(data.editing_requirements),
+        "requested_deadline": sanitize_text(data.deadline),
     }
+    clean_title = sanitize_text(data.title) or data.title
+    clean_notes = sanitize_text(data.notes)
+    assigned_deadline = (_utcnow_naive() + timedelta(days=1)).strftime("%Y-%m-%d")
     req = Request(
         order_ref=generate_order_ref(),
         user_id=current_user.id,
         service_type=ServiceType.ARTICLE,
         status=RequestStatus.SUBMITTED,
-        title=sanitize_text(data.title) or data.title,
+        title=clean_title,
         original_work_confirmed=data.original_work_confirmed,
         price=1000,
-        deadline=(_utcnow_naive() + timedelta(days=1)).strftime("%Y-%m-%d"),
-        notes=sanitize_text(data.notes),
+        deadline=assigned_deadline,
+        notes=clean_notes,
         metadata_json=json.dumps(metadata),
+        original_submission_json=_build_original_snapshot(
+            ServiceType.ARTICLE,
+            current_user.id,
+            clean_title,
+            sanitize_text(data.deadline) or assigned_deadline,
+            clean_notes,
+            data.original_work_confirmed,
+            metadata,
+        ),
+        submission_version=1,
+        schema_version="1.0",
     )
     db.add(req)
+    db.flush()
+    db.add(
+        AuditLog(
+            admin_email=current_user.email,
+            request_id=req.id,
+            action="MANUSCRIPT_SUBMITTED",
+            details=f"Article request submitted ({req.order_ref}).",
+        )
+    )
     db.commit()
     db.refresh(req)
     email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
@@ -117,20 +175,50 @@ def submit_journal_request(
         "citation_style": sanitize_text(data.citation_style),
         "services_needed": sanitize_text(data.services_needed),
         "latex_preference": data.latex_preference,
+        "publisher_requirements": sanitize_text(data.publisher_requirements),
+        "submission_guidelines": sanitize_text(data.submission_guidelines),
+        "manuscript_length": sanitize_text(data.manuscript_length),
+        "formatting_requirements": sanitize_text(data.formatting_requirements),
+        "reviewer_feedback": sanitize_text(data.reviewer_feedback),
+        "customer_instructions": sanitize_text(data.customer_instructions),
+        "requested_deadline": sanitize_text(data.deadline),
     }
+    clean_title = sanitize_text(data.title) or data.title
+    clean_notes = sanitize_text(data.notes)
+    assigned_deadline = (_utcnow_naive() + timedelta(days=3)).strftime("%Y-%m-%d")
     req = Request(
         order_ref=generate_order_ref(),
         user_id=current_user.id,
         service_type=ServiceType.JOURNAL_PAPER,
         status=RequestStatus.SUBMITTED,
-        title=sanitize_text(data.title) or data.title,
+        title=clean_title,
         original_work_confirmed=data.original_work_confirmed,
         price=3000,
-        deadline=(_utcnow_naive() + timedelta(days=3)).strftime("%Y-%m-%d"),
-        notes=sanitize_text(data.notes),
+        deadline=assigned_deadline,
+        notes=clean_notes,
         metadata_json=json.dumps(metadata),
+        original_submission_json=_build_original_snapshot(
+            ServiceType.JOURNAL_PAPER,
+            current_user.id,
+            clean_title,
+            sanitize_text(data.deadline) or assigned_deadline,
+            clean_notes,
+            data.original_work_confirmed,
+            metadata,
+        ),
+        submission_version=1,
+        schema_version="1.0",
     )
     db.add(req)
+    db.flush()
+    db.add(
+        AuditLog(
+            admin_email=current_user.email,
+            request_id=req.id,
+            action="MANUSCRIPT_SUBMITTED",
+            details=f"Journal paper request submitted ({req.order_ref}).",
+        )
+    )
     db.commit()
     db.refresh(req)
     email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
@@ -152,20 +240,46 @@ def submit_thesis_request(
         "chapters_needing_help": sanitize_text(data.chapters_needing_help),
         "services_needed": sanitize_text(data.services_needed),
         "formatting_guidelines_note": sanitize_text(data.formatting_guidelines_note),
+        "research_objectives": sanitize_text(data.research_objectives),
+        "methodology": sanitize_text(data.methodology),
+        "citation_style": sanitize_text(data.citation_style),
     }
+    clean_title = sanitize_text(data.title) or data.title
+    clean_notes = sanitize_text(data.notes)
+    clean_deadline = sanitize_text(data.deadline) if data.deadline else None
     req = Request(
         order_ref=generate_order_ref(),
         user_id=current_user.id,
         service_type=ServiceType.THESIS,
         status=RequestStatus.SUBMITTED,
-        title=sanitize_text(data.title) or data.title,
+        title=clean_title,
         original_work_confirmed=data.original_work_confirmed,
         price=None,
-        deadline=None,
-        notes=sanitize_text(data.notes),
+        deadline=clean_deadline,
+        notes=clean_notes,
         metadata_json=json.dumps(metadata),
+        original_submission_json=_build_original_snapshot(
+            ServiceType.THESIS,
+            current_user.id,
+            clean_title,
+            clean_deadline,
+            clean_notes,
+            data.original_work_confirmed,
+            metadata,
+        ),
+        submission_version=1,
+        schema_version="1.0",
     )
     db.add(req)
+    db.flush()
+    db.add(
+        AuditLog(
+            admin_email=current_user.email,
+            request_id=req.id,
+            action="MANUSCRIPT_SUBMITTED",
+            details=f"Thesis request submitted ({req.order_ref}).",
+        )
+    )
     db.commit()
     db.refresh(req)
     email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
@@ -185,20 +299,49 @@ def submit_project_request(
         "report_ppt_needed": data.report_ppt_needed,
         "services_needed": sanitize_text(data.services_needed),
         "code_review_required": data.code_review_required,
+        "problem_statement": sanitize_text(data.problem_statement),
+        "objectives": sanitize_text(data.objectives),
+        "methodology": sanitize_text(data.methodology),
+        "existing_implementation": sanitize_text(data.existing_implementation),
+        "dataset_info": sanitize_text(data.dataset_info),
+        "review_requirements": sanitize_text(data.review_requirements),
     }
+    clean_title = sanitize_text(data.title) or data.title
+    clean_notes = sanitize_text(data.notes)
+    clean_deadline = sanitize_text(data.deadline) if data.deadline else None
     req = Request(
         order_ref=generate_order_ref(),
         user_id=current_user.id,
         service_type=ServiceType.PROJECT,
         status=RequestStatus.SUBMITTED,
-        title=sanitize_text(data.title) or data.title,
+        title=clean_title,
         original_work_confirmed=data.original_work_confirmed,
         price=None,
-        deadline=None,
-        notes=sanitize_text(data.notes),
+        deadline=clean_deadline,
+        notes=clean_notes,
         metadata_json=json.dumps(metadata),
+        original_submission_json=_build_original_snapshot(
+            ServiceType.PROJECT,
+            current_user.id,
+            clean_title,
+            clean_deadline,
+            clean_notes,
+            data.original_work_confirmed,
+            metadata,
+        ),
+        submission_version=1,
+        schema_version="1.0",
     )
     db.add(req)
+    db.flush()
+    db.add(
+        AuditLog(
+            admin_email=current_user.email,
+            request_id=req.id,
+            action="MANUSCRIPT_SUBMITTED",
+            details=f"Research project request submitted ({req.order_ref}).",
+        )
+    )
     db.commit()
     db.refresh(req)
     email_service.notify_request_received(current_user.email, req.title, req.id, db=db, user_id=current_user.id)
@@ -267,6 +410,12 @@ def upload_request_files(
         )
 
     file_kind = FileKind.FORMATTING_GUIDELINES if kind == "formatting_guidelines" else FileKind.MANUSCRIPT
+    category = "journal_guidelines" if file_kind == FileKind.FORMATTING_GUIDELINES else "original_manuscripts"
+    existing_count = (
+        db.query(FileModel)
+        .filter(FileModel.request_id == req.id, FileModel.file_kind == file_kind)
+        .count()
+    )
     orig_name, rel_path, size_b, mime = storage_service.validate_and_save(file, subfolder=f"requests/{id}")
 
     try:
@@ -278,8 +427,19 @@ def upload_request_files(
             file_kind=file_kind,
             mime_type=mime,
             size_bytes=size_b,
+            document_category=category,
+            version_number=existing_count + 1,
+            validation_status="validated",
         )
         db.add(db_file)
+        db.add(
+            AuditLog(
+                admin_email=current_user.email,
+                request_id=req.id,
+                action="ORIGINAL_FILES_UPLOADED",
+                details=f"Uploaded {orig_name} ({category}, v{existing_count + 1}).",
+            )
+        )
         db.commit()
         db.refresh(db_file)
     except Exception:
@@ -287,7 +447,13 @@ def upload_request_files(
         storage_service.delete_file(rel_path)
         raise
 
-    return {"id": db_file.id, "filename": db_file.filename, "file_kind": db_file.file_kind}
+    return {
+        "id": db_file.id,
+        "filename": db_file.filename,
+        "file_kind": db_file.file_kind,
+        "document_category": db_file.document_category,
+        "version_number": db_file.version_number,
+    }
 
 
 @router.get("/{id}/preview")
@@ -368,15 +534,21 @@ def get_deliverable_downloads(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
     if current_user.role != UserRole.ADMIN:
-        if req.status not in [RequestStatus.PAID, RequestStatus.DELIVERED]:
+        if req.status not in [RequestStatus.PAID, RequestStatus.DELIVERED, RequestStatus.COMPLETED]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
             )
-        if not req.payment or req.payment.status != PaymentStatus.VERIFIED:
+        if not req.payment or req.payment.status not in (PaymentStatus.VERIFIED, PaymentStatus.OVERPAYMENT):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
+            )
+        verified_total = req.payment.received_amount if req.payment.received_amount else req.payment.amount
+        if not req.price or req.price <= 0 or verified_total < req.price:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Full manuscript deliverables are locked until full payment for the quoted amount is verified.",
             )
 
     deliverable_files = (

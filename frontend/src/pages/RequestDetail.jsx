@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { requestsApi } from '../api/requests';
 import { paymentsApi } from '../api/payments';
 import { resolveApiUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { getApiErrorInfo } from '../lib/authErrors';
 import { 
   FileText, 
   Clock, 
@@ -35,42 +36,83 @@ export const RequestDetail = () => {
   // Payment form state
   const [utr, setUtr] = useState('');
   const [amountPaid, setAmountPaid] = useState('');
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [screenshotFile, setScreenshotFile] = useState(null);
   const [paymentError, setPaymentError] = useState('');
+  const [copiedField, setCopiedField] = useState('');
 
-  const fetchDetails = async () => {
+  const fetchDetails = useCallback(async () => {
     try {
-      const data = await requestsApi.getRequestDetail(id);
+      const [data, commData] = await Promise.all([
+        requestsApi.getRequestDetail(id),
+        requestsApi.getComments(id),
+      ]);
       setRequest(data);
-      if (['ready', 'payment_submitted', 'paid', 'delivered'].includes(data.status)) {
-        try {
-          const pInfo = await paymentsApi.getPaymentInfo(id);
-          setPaymentInfo(pInfo);
-          setAmountPaid(pInfo.price ? pInfo.price.toString() : '');
-        } catch (e) {
-          console.warn("Could not fetch payment info:", e);
-        }
-      }
-      if (['paid', 'delivered'].includes(data.status)) {
-        try {
-          const delivData = await requestsApi.getDeliverables(id);
-          setDeliverables(delivData.deliverables || []);
-        } catch (e) {
-          console.warn("Could not fetch deliverables:", e);
-        }
-      }
-      const commData = await requestsApi.getComments(id);
       setComments(commData);
+
+      const sideTasks = [];
+      if (['ready', 'payment_submitted', 'paid', 'delivered'].includes(data.status)) {
+        sideTasks.push(
+          paymentsApi
+            .getPaymentInfo(id)
+            .then((pInfo) => {
+              setPaymentInfo(pInfo);
+              const due = pInfo.outstanding_balance > 0 ? pInfo.outstanding_balance : pInfo.price;
+              setAmountPaid((prev) => prev || (due ? due.toString() : ''));
+            })
+            .catch((e) => console.warn('Could not fetch payment info:', e))
+        );
+      }
+      if (['paid', 'delivered', 'completed'].includes(data.status)) {
+        sideTasks.push(
+          requestsApi
+            .getDeliverables(id)
+            .then((delivData) => setDeliverables(delivData.deliverables || []))
+            .catch((e) => console.warn('Could not fetch deliverables:', e))
+        );
+      }
+      if (sideTasks.length > 0) {
+        await Promise.all(sideTasks);
+      }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to load request details.');
+      setError(getApiErrorInfo(err, 'Failed to load request details.').message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchDetails();
-  }, [id]);
+  }, [fetchDetails]);
+
+  // Controlled 20s visibility-aware polling while payment verification is pending
+  useEffect(() => {
+    if (request?.status !== 'payment_submitted') return undefined;
+    const idTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchDetails();
+      }
+    }, 20000);
+    return () => clearInterval(idTimer);
+  }, [request?.status, fetchDetails]);
+
+  useEffect(() => {
+    const isActive = request && !['delivered', 'rejected'].includes(request.status);
+    const onFocus = () => {
+      if (!document.hidden) fetchDetails();
+    };
+    window.addEventListener('focus', onFocus);
+    let timer = null;
+    if (isActive) {
+      timer = setInterval(() => {
+        if (!document.hidden) fetchDetails();
+      }, 20000);
+    }
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      if (timer) clearInterval(timer);
+    };
+  }, [request?.status, fetchDetails]);
 
   const handleCommentSubmit = async (e) => {
     e.preventDefault();
@@ -98,12 +140,15 @@ export const RequestDetail = () => {
       formData.append('request_id', id);
       formData.append('utr', utr.trim());
       formData.append('amount', amountPaid);
+      if (paymentDate) {
+        formData.append('payment_date', paymentDate);
+      }
       if (screenshotFile) {
         formData.append('screenshot', screenshotFile);
       }
 
       await paymentsApi.submitUtr(formData);
-      setSuccessMsg('Payment submitted successfully! Our editorial team is reconciling your UTR.');
+      setSuccessMsg('Payment submitted successfully! Once verified by admin, your final documents will unlock for download.');
       setUtr('');
       fetchDetails();
     } catch (err) {
@@ -196,6 +241,51 @@ export const RequestDetail = () => {
               </p>
             </div>
           </div>
+
+          {/* Customer Payment Tracker & Ledger History */}
+          <div className="mt-6 pt-5 border-t border-slate-100 space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[10px] uppercase text-slate-400 font-bold block">Total Fee</span>
+                <strong className="text-slate-900">₹{paymentInfo.total_fee ?? paymentInfo.price}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[10px] uppercase text-slate-400 font-bold block">Discounts</span>
+                <strong className="text-slate-900">₹{paymentInfo.discount_amount ?? 0}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[10px] uppercase text-slate-400 font-bold block">Final Payable</span>
+                <strong className="text-slate-900">₹{paymentInfo.payable_amount ?? paymentInfo.price}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                <span className="text-[10px] uppercase text-emerald-700 font-bold block">Verified Paid</span>
+                <strong className="text-emerald-900">₹{paymentInfo.verified_amount ?? 0}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                <span className="text-[10px] uppercase text-amber-700 font-bold block">Pending Claims</span>
+                <strong className="text-amber-900">₹{paymentInfo.pending_amount ?? 0}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200">
+                <span className="text-[10px] uppercase text-indigo-700 font-bold block">Outstanding</span>
+                <strong className="text-indigo-900">₹{paymentInfo.outstanding_balance ?? paymentInfo.price}</strong>
+              </div>
+            </div>
+
+            {paymentInfo.transactions?.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Payment History</p>
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  {paymentInfo.transactions.map((t) => (
+                    <div key={t.id} className="px-3 py-2 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-bold text-slate-800">UTR {t.utr}</span>
+                      <span className="text-slate-600">Claimed ₹{t.claimed_amount} • Verified ₹{t.received_amount}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-200 text-slate-800">{t.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -248,25 +338,99 @@ export const RequestDetail = () => {
                 alt="Marginly UPI Payment QR"
                 className="w-48 h-48 mx-auto rounded-lg shadow-sm border border-slate-300 object-contain bg-white p-2"
               />
-              <div className="mt-3 text-xs space-y-1">
-                <p className="text-slate-600">UPI ID: <strong className="text-slate-900 font-mono">{paymentInfo.upi_id}</strong></p>
-                <p className="text-slate-600">Order Reference: <strong className="text-slate-900 font-mono">{paymentInfo.order_ref}</strong></p>
-                <p className="text-brand-700 font-bold text-sm mt-1">Amount: ₹{paymentInfo.price}</p>
+              <div className="mt-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-center gap-2 text-slate-600">
+                  <span>UPI ID: <strong className="text-slate-900 font-mono">{paymentInfo.upi_id}</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(paymentInfo.upi_id);
+                      setCopiedField('upi');
+                      setTimeout(() => setCopiedField(''), 1500);
+                    }}
+                    className="text-[10px] px-1.5 py-0.5 bg-white border border-slate-200 rounded hover:bg-slate-100"
+                  >
+                    {copiedField === 'upi' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-center gap-2 text-slate-600">
+                  <span>Order Ref: <strong className="text-slate-900 font-mono">{paymentInfo.order_ref}</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(paymentInfo.order_ref);
+                      setCopiedField('ref');
+                      setTimeout(() => setCopiedField(''), 1500);
+                    }}
+                    className="text-[10px] px-1.5 py-0.5 bg-white border border-slate-200 rounded hover:bg-slate-100"
+                  >
+                    {copiedField === 'ref' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-center gap-2 text-brand-700 font-bold text-sm mt-1">
+                  <span>Amount Due: ₹{paymentInfo.outstanding_balance ?? paymentInfo.price}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(String(paymentInfo.outstanding_balance ?? paymentInfo.price));
+                      setCopiedField('amt');
+                      setTimeout(() => setCopiedField(''), 1500);
+                    }}
+                    className="text-[10px] px-1.5 py-0.5 bg-white border border-slate-200 text-slate-700 font-normal rounded hover:bg-slate-100"
+                  >
+                    {copiedField === 'amt' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                {paymentInfo.verified_amount > 0 && (
+                  <p className="text-[11px] text-emerald-700 font-semibold">
+                    Verified Paid: ₹{paymentInfo.verified_amount} / Total Fee: ₹{paymentInfo.price}
+                  </p>
+                )}
+                {paymentInfo.upi_uri && (
+                  <a
+                    href={paymentInfo.upi_uri}
+                    className="inline-block mt-2 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-lg text-[11px]"
+                  >
+                    Pay Using UPI App
+                  </a>
+                )}
               </div>
             </div>
 
             {/* UTR Submission Form */}
             <div>
               {request.status === 'payment_submitted' ? (
-                <div className="p-5 bg-amber-50 border border-amber-200 rounded-xl text-center space-y-3">
-                  <Clock className="w-8 h-8 text-amber-600 mx-auto" />
-                  <h3 className="text-sm font-bold text-amber-900">UTR Submitted — Verification Pending</h3>
-                  <p className="text-xs text-amber-800">
-                    Your 12-digit UTR is being reconciled against our merchant statements. Once confirmed, your full PDF and DOCX will unlock immediately.
+                <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-3" role="status">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                  <h3 className="text-sm font-bold text-emerald-900">Payment Under Verification</h3>
+                  <p className="text-xs text-emerald-800 leading-relaxed">
+                    Submitted UTR:{' '}
+                    <strong className="font-mono">{paymentInfo.last_payment_utr || 'Recorded'}</strong>
+                    {paymentInfo.last_payment_amount != null ? ` • Claimed Amount: ₹${paymentInfo.last_payment_amount}` : ''}
+                    {paymentInfo.last_payment_submitted_at
+                      ? ` • Submitted ${new Date(paymentInfo.last_payment_submitted_at).toLocaleString()}`
+                      : ''}.
+                    {' '}Once verified by an administrator, your full PDF and DOCX documents will unlock here immediately.
                   </p>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-semibold">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Awaiting Admin Verification</span>
+                  </div>
                 </div>
               ) : (
                 <form onSubmit={handlePaymentSubmit} className="space-y-4">
+                  {paymentInfo.last_review_note && (
+                    <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 space-y-1">
+                      <p className="font-bold">Payment Review Note from Admin:</p>
+                      <p>{paymentInfo.last_review_note}</p>
+                      {paymentInfo.last_payment_amount != null && (
+                        <p className="text-[11px] text-red-700">
+                          Recorded received: ₹{paymentInfo.last_payment_amount} / Quoted: ₹{paymentInfo.price}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <div>
                     <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
                       12-Digit UPI Transaction Reference (UTR) *
@@ -281,6 +445,38 @@ export const RequestDetail = () => {
                     />
                     <p className="text-[10px] text-slate-400 mt-1">Found in your payment receipt from PhonePe, GPay, Paytm, or BHIM.</p>
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                        Amount Paid (₹) *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={amountPaid}
+                        onChange={(e) => setAmountPaid(e.target.value)}
+                        className="w-full text-sm font-mono bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                        Payment Date
+                      </label>
+                      <input
+                        type="date"
+                        value={paymentDate}
+                        onChange={(e) => setPaymentDate(e.target.value)}
+                        className="w-full text-sm bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      />
+                    </div>
+                  </div>
+                  {Number(amountPaid) > 0 && (paymentInfo.outstanding_balance ?? paymentInfo.price) > 0 && Number(amountPaid) < Number(paymentInfo.outstanding_balance ?? paymentInfo.price) && (
+                    <p className="text-[11px] text-amber-700 font-medium mt-1">
+                      Note: Partial payment (₹{amountPaid} of remaining ₹{paymentInfo.outstanding_balance ?? paymentInfo.price}). Deliverables remain locked until full ₹{paymentInfo.price} is verified.
+                    </p>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
@@ -307,11 +503,56 @@ export const RequestDetail = () => {
               )}
             </div>
           </div>
+
+          {/* Customer Payment Tracker & Ledger History */}
+          <div className="mt-6 pt-5 border-t border-slate-100 space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[10px] uppercase text-slate-400 font-bold block">Total Fee</span>
+                <strong className="text-slate-900">₹{paymentInfo.total_fee ?? paymentInfo.price}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[10px] uppercase text-slate-400 font-bold block">Discounts</span>
+                <strong className="text-slate-900">₹{paymentInfo.discount_amount ?? 0}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[10px] uppercase text-slate-400 font-bold block">Final Payable</span>
+                <strong className="text-slate-900">₹{paymentInfo.payable_amount ?? paymentInfo.price}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                <span className="text-[10px] uppercase text-emerald-700 font-bold block">Verified Paid</span>
+                <strong className="text-emerald-900">₹{paymentInfo.verified_amount ?? 0}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                <span className="text-[10px] uppercase text-amber-700 font-bold block">Pending Claims</span>
+                <strong className="text-amber-900">₹{paymentInfo.pending_amount ?? 0}</strong>
+              </div>
+              <div className="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200">
+                <span className="text-[10px] uppercase text-indigo-700 font-bold block">Outstanding</span>
+                <strong className="text-indigo-900">₹{paymentInfo.outstanding_balance ?? paymentInfo.price}</strong>
+              </div>
+            </div>
+
+            {paymentInfo.transactions?.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase text-slate-500 tracking-wider">Payment History</p>
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                  {paymentInfo.transactions.map((t) => (
+                    <div key={t.id} className="px-3 py-2 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-bold text-slate-800">UTR {t.utr}</span>
+                      <span className="text-slate-600">Claimed ₹{t.claimed_amount} • Verified ₹{t.received_amount}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-200 text-slate-800">{t.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* SECTION 2: UNLOCKED DELIVERABLES (When Paid or Delivered) */}
-      {['paid', 'delivered'].includes(request.status) && (
+      {/* SECTION 2: UNLOCKED DELIVERABLES (When Paid, Delivered, or Completed) */}
+      {['paid', 'delivered', 'completed'].includes(request.status) && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 sm:p-8 space-y-4 shadow-sm">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 bg-emerald-100 rounded-xl text-emerald-800">

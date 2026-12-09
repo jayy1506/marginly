@@ -31,18 +31,19 @@ class Settings(BaseSettings):
     EMAILS_FROM_NAME: str = os.getenv("EMAILS_FROM_NAME", "Marginly Editorial Team")
     EMAILS_FROM_EMAIL: str = os.getenv("EMAILS_FROM_EMAIL", "support@marginly.com")
 
-    # Firebase Authentication & Admin SDK
+    # Firebase Authentication & Admin SDK (Auth only)
     FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "scholardesk-ab418")
     FIREBASE_API_KEY: str = os.getenv("FIREBASE_API_KEY", "")
-    FIREBASE_STORAGE_BUCKET: str = os.getenv("FIREBASE_STORAGE_BUCKET", "scholardesk-ab418.firebasestorage.app")
     FIREBASE_SERVICE_ACCOUNT_JSON: str | None = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", None)
 
     # Payments & UPI
-    DEFAULT_UPI_ID: str = os.getenv("DEFAULT_UPI_ID", "marginly@upi")
+    DEFAULT_UPI_ID: str = os.getenv("DEFAULT_UPI_ID", "8085412805-2@ybl")
     READY_REQUEST_EXPIRY_DAYS: int = int(os.getenv("READY_REQUEST_EXPIRY_DAYS", "7"))
 
-    # File Storage & Limits
-    STORAGE_TYPE: str = os.getenv("STORAGE_TYPE", "firebase")  # "firebase" or "local"
+    # File Storage & Limits (MongoDB GridFS in production; local allowed in dev/test)
+    STORAGE_TYPE: str = os.getenv("STORAGE_TYPE", "mongodb")  # "mongodb" or "local"
+    MONGODB_URI: str = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
+    MONGODB_DB_NAME: str = os.getenv("MONGODB_DB_NAME", "marginly")
     UPLOAD_DIR: str = os.path.join(BASE_DIR, "uploads")
     MAX_UPLOAD_SIZE_BYTES: int = 20 * 1024 * 1024  # 20 MB max
     MAX_DECOMPRESSED_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB max for OOXML zip archives

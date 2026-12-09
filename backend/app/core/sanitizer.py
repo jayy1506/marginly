@@ -17,3 +17,13 @@ def sanitize_text(text: str | None) -> str | None:
     cleaned = EVENT_RE.sub("blocked_event=", cleaned)
     cleaned = JAVASCRIPT_RE.sub("blocked_protocol:", cleaned)
     return html.escape(cleaned.strip())
+
+
+def sanitize_csv_cell(value: object) -> str:
+    """Neutralizes spreadsheet formula injection in exported CSV cells."""
+    if value is None:
+        return ""
+    s = str(value)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s

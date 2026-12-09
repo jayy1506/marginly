@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../api/admin';
 import { resolveApiUrl } from '../api/client';
+import { DeliverablesUploadModal } from '../components/DeliverablesUploadModal';
 import {
   Shield,
   Search,
@@ -18,7 +19,13 @@ import {
   List,
   Eye,
   RefreshCw,
-  ExternalLink
+  ExternalLink,
+  Download,
+  X,
+  Loader2,
+  Copy,
+  Check,
+  Users
 } from 'lucide-react';
 
 export const AdminDashboard = () => {
@@ -41,6 +48,47 @@ export const AdminDashboard = () => {
   const [rejectModal, setRejectModal] = useState({ open: false, reqId: null, reason: '' });
   const [deliverablesModal, setDeliverablesModal] = useState({ open: false, reqId: null, pdfFile: null, docxFile: null });
   const [paymentRejectModal, setPaymentRejectModal] = useState({ open: false, paymentId: null, reason: '' });
+  const [paymentVerifyModal, setPaymentVerifyModal] = useState({
+    open: false,
+    paymentId: null,
+    utr: '',
+    expectedAmount: 0,
+    claimedAmount: 0,
+    priorReceived: 0,
+    screenshotUrl: null,
+    receivedAmount: '',
+    bankRef: '',
+    txDate: '',
+    reviewNote: '',
+    bankConfirmed: false,
+  });
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsError, setPaymentsError] = useState('');
+  const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
+  const [paymentDateFrom, setPaymentDateFrom] = useState('');
+  const [paymentDateTo, setPaymentDateTo] = useState('');
+  const [copiedUtrId, setCopiedUtrId] = useState(null);
+  const [customers, setCustomers] = useState([]);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [customersError, setCustomersError] = useState('');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [detailModal, setDetailModal] = useState({ open: false, loading: false, error: '', data: null });
+
+  const handleOpenDetailModal = async (reqId) => {
+    setDetailModal({ open: true, loading: true, error: '', data: null });
+    try {
+      const data = await adminApi.getRequestDetail(reqId);
+      setDetailModal({ open: true, loading: false, error: '', data });
+    } catch (err) {
+      setDetailModal({
+        open: true,
+        loading: false,
+        error: err.response?.data?.detail || 'Failed to load submission files and details.',
+        data: null,
+      });
+    }
+  };
 
   const fetchQueue = async () => {
     setLoading(true);
@@ -58,12 +106,46 @@ export const AdminDashboard = () => {
     }
   };
 
-  const fetchPayments = async () => {
+  const fetchPayments = async (silent = false) => {
+    if (!silent) setPaymentsLoading(true);
+    setPaymentsError('');
     try {
-      const data = await adminApi.getPayments();
-      setPayments(data);
+      const params = {};
+      if (paymentStatusFilter) params.status = paymentStatusFilter;
+      if (paymentSearch.trim()) params.search = paymentSearch.trim();
+      if (paymentDateFrom) params.date_from = paymentDateFrom;
+      if (paymentDateTo) params.date_to = paymentDateTo;
+      const data = await adminApi.getPayments(params);
+      setPayments(Array.isArray(data) ? data : []);
     } catch (err) {
-      console.warn("Could not load payments:", err);
+      setPaymentsError(err.response?.data?.detail || err.message || 'Failed to load payment reconciliation queue.');
+    } finally {
+      if (!silent) setPaymentsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'payments') return undefined;
+    const intervalId = setInterval(() => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        !paymentVerifyModal.open &&
+        !paymentRejectModal.open
+      ) {
+        fetchPayments(true);
+      }
+    }, 20000);
+    return () => clearInterval(intervalId);
+  }, [activeTab, paymentStatusFilter, paymentSearch, paymentDateFrom, paymentDateTo, paymentVerifyModal.open, paymentRejectModal.open]);
+
+  const handleCopyUtr = async (paymentId, utrValue) => {
+    try {
+      await navigator.clipboard?.writeText(utrValue);
+      setCopiedUtrId(paymentId);
+      setTimeout(() => setCopiedUtrId(null), 1500);
+    } catch {
+      // Clipboard API unavailable
     }
   };
 
@@ -85,12 +167,27 @@ export const AdminDashboard = () => {
     }
   };
 
+  const fetchCustomers = async () => {
+    setCustomersLoading(true);
+    setCustomersError('');
+    try {
+      const params = customerSearch.trim() ? { search: customerSearch.trim() } : {};
+      const data = await adminApi.getCustomers(params);
+      setCustomers(data);
+    } catch (err) {
+      setCustomersError(err.response?.data?.detail || 'Failed to load customers.');
+    } finally {
+      setCustomersLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'queue') fetchQueue();
+    if (activeTab === 'customers') fetchCustomers();
     if (activeTab === 'payments') fetchPayments();
     if (activeTab === 'audit') fetchAuditLogs();
     if (activeTab === 'settings') fetchSettings();
-  }, [activeTab, statusFilter, trackFilter]);
+  }, [activeTab, statusFilter, trackFilter, paymentStatusFilter, paymentDateFrom, paymentDateTo]);
 
   const handleApprove = async (id) => {
     try {
@@ -136,30 +233,54 @@ export const AdminDashboard = () => {
     }
   };
 
-  const handleDeliverablesSubmit = async (e) => {
+  const handleDeliverablesSuccess = () => {
+    setSuccess('Deliverables uploaded. Watermarked preview generated.');
+    setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null });
+    fetchQueue();
+  };
+
+  const handleVerifyPaymentSubmit = async (e) => {
     e.preventDefault();
-    if (!deliverablesModal.pdfFile || !deliverablesModal.docxFile) {
-      setError('Please provide both final PDF and DOCX files.');
+    if (!paymentVerifyModal.bankConfirmed) {
+      setError('Please confirm that you checked the actual bank statement before verifying.');
       return;
     }
     try {
-      const formData = new FormData();
-      formData.append('pdf_file', deliverablesModal.pdfFile);
-      formData.append('docx_file', deliverablesModal.docxFile);
-      await adminApi.uploadDeliverables(deliverablesModal.reqId, formData);
-      setSuccess(`Deliverables uploaded. Watermarked preview generated.`);
-      setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null });
-      fetchQueue();
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to upload deliverables.');
-    }
-  };
-
-  const handleVerifyPayment = async (paymentId) => {
-    try {
-      await adminApi.verifyPayment(paymentId);
-      setSuccess(`Payment verified! Deliverables unlocked for author.`);
+      const received = parseInt(paymentVerifyModal.receivedAmount, 10);
+      if (Number.isNaN(received) || received < 0) {
+        setError('Please enter a valid received amount.');
+        return;
+      }
+      const res = await adminApi.verifyPayment(paymentVerifyModal.paymentId, {
+        actual_received_amount: received,
+        bank_transaction_reference: paymentVerifyModal.bankRef.trim() || null,
+        transaction_date: paymentVerifyModal.txDate || null,
+        reconciliation_notes: paymentVerifyModal.reviewNote.trim() || null,
+        bank_statement_confirmed: paymentVerifyModal.bankConfirmed,
+      });
+      if (res.status === 'verified' || res.status === 'overpayment') {
+        setSuccess(`Verified ₹${res.received_amount || res.amount}! Deliverables unlocked for author.`);
+      } else if (res.status === 'partially_paid') {
+        setSuccess(`Partial payment recorded (₹${res.received_amount} of ₹${res.expected_amount}). Deliverables remain LOCKED.`);
+      } else {
+        setSuccess(`Payment rejected (₹${received} credited). Deliverables remain LOCKED.`);
+      }
+      setPaymentVerifyModal({
+        open: false,
+        paymentId: null,
+        utr: '',
+        expectedAmount: 0,
+        claimedAmount: 0,
+        priorReceived: 0,
+        screenshotUrl: null,
+        receivedAmount: '',
+        bankRef: '',
+        txDate: '',
+        reviewNote: '',
+        bankConfirmed: false,
+      });
       fetchPayments();
+      fetchQueue();
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to verify payment.');
     }
@@ -291,6 +412,7 @@ export const AdminDashboard = () => {
       <div className="flex border-b border-slate-200 space-x-4">
         {[
           { key: 'queue', label: 'Manuscript Queue', icon: List },
+          { key: 'customers', label: 'Customers', icon: Users },
           { key: 'payments', label: 'UTR Payment Reconciliation', icon: CreditCard },
           { key: 'audit', label: 'Audit Trail', icon: Shield },
           { key: 'settings', label: 'System Settings', icon: Settings },
@@ -445,6 +567,20 @@ export const AdminDashboard = () => {
                               <span>Upload Final</span>
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDetailModal(r.id)}
+                            className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold inline-flex items-center space-x-1"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Files &amp; Data</span>
+                          </button>
+                          <Link
+                            to={`/admin/customers/${r.user_id}/requests/${r.id}`}
+                            className="px-2 py-1 bg-purple-700 hover:bg-purple-800 text-white rounded text-[11px] font-bold inline-block"
+                          >
+                            Workspace
+                          </Link>
                           <Link
                             to={`/requests/${r.id}`}
                             className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold inline-block"
@@ -462,21 +598,170 @@ export const AdminDashboard = () => {
         </div>
       )}
 
-      {/* TAB 2: UTR PAYMENT RECONCILIATION */}
-      {activeTab === 'payments' && (
+      {/* TAB 1B: CUSTOMERS CRM */}
+      {activeTab === 'customers' && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="p-4 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">Manual UPI Payment Reconciliations</h3>
-            <p className="text-xs text-slate-500">Reconcile 12-digit UTR references against bank receipts.</p>
+          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Customer Directory</h3>
+              <p className="text-xs text-slate-500">Select a customer to view their profile and open individual manuscript workspaces.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && fetchCustomers()}
+                placeholder="Search customer name or email..."
+                className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+              />
+              <button
+                type="button"
+                onClick={fetchCustomers}
+                className="px-3 py-1.5 text-xs font-semibold bg-purple-700 text-white rounded-lg hover:bg-purple-800"
+              >
+                Search
+              </button>
+            </div>
           </div>
+          {customersError && (
+            <div role="alert" className="m-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800">
+              {customersError}
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
                 <tr>
-                  <th className="px-4 py-3">Payment ID</th>
-                  <th className="px-4 py-3">Request ID</th>
+                  <th className="px-4 py-3">Customer ID</th>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Requests</th>
+                  <th className="px-4 py-3">Joined</th>
+                  <th className="px-4 py-3 text-right">Profile</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {customersLoading ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading customers...</td>
+                  </tr>
+                ) : customers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">No customers found.</td>
+                  </tr>
+                ) : (
+                  customers.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-900">#{c.id}</td>
+                      <td className="px-4 py-3 font-semibold text-slate-900">{c.name}</td>
+                      <td className="px-4 py-3">{c.email}</td>
+                      <td className="px-4 py-3 font-bold">{c.request_count}</td>
+                      <td className="px-4 py-3 text-slate-400">{new Date(c.created_at).toLocaleDateString()}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          to={`/admin/customers/${c.id}`}
+                          className="px-3 py-1 bg-purple-700 hover:bg-purple-800 text-white rounded text-[11px] font-bold inline-block"
+                        >
+                          Customer Profile
+                        </Link>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: UTR PAYMENT RECONCILIATION */}
+      {activeTab === 'payments' && (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900">Manual UPI Payment Reconciliations</h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800">
+                  {payments.filter((p) => p.status === 'submitted' || p.status === 'under_verification').length} Pending
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">Reconcile 12-digit UTR references against bank receipts (auto-refreshes every 20s).</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={paymentSearch}
+                  onChange={(e) => setPaymentSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && fetchPayments()}
+                  placeholder="UTR, Order Ref, Email..."
+                  className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              </div>
+              <select
+                value={paymentStatusFilter}
+                onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                aria-label="Filter payment status"
+                className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"
+              >
+                <option value="">All Statuses</option>
+                <option value="submitted">Submitted</option>
+                <option value="partially_paid">Partially Paid</option>
+                <option value="verified">Verified</option>
+                <option value="overpayment">Overpayment</option>
+                <option value="rejected">Rejected</option>
+              </select>
+              <input
+                type="date"
+                value={paymentDateFrom}
+                onChange={(e) => setPaymentDateFrom(e.target.value)}
+                aria-label="From date"
+                className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5"
+              />
+              <input
+                type="date"
+                value={paymentDateTo}
+                onChange={(e) => setPaymentDateTo(e.target.value)}
+                aria-label="To date"
+                className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5"
+              />
+              <button
+                type="button"
+                onClick={() => fetchPayments()}
+                className="px-2.5 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg inline-flex items-center gap-1"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${paymentsLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          {paymentsError && (
+            <div role="alert" className="m-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between text-xs text-red-800">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{paymentsError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchPayments()}
+                className="px-3 py-1 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="px-4 py-3">Payment / Request</th>
+                  <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">12-Digit UTR</th>
-                  <th className="px-4 py-3">Amount</th>
+                  <th className="px-4 py-3">Expected / Claimed / Received</th>
                   <th className="px-4 py-3">Screenshot</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Submitted</th>
@@ -484,23 +769,50 @@ export const AdminDashboard = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {payments.length === 0 ? (
+                {paymentsLoading && payments.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
-                      No payment submissions recorded yet.
+                      <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
+                      Loading payment queue...
+                    </td>
+                  </tr>
+                ) : !paymentsError && payments.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
+                      No payment submissions match the current filter.
                     </td>
                   </tr>
                 ) : (
                   payments.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono font-bold">#{p.id}</td>
                       <td className="px-4 py-3">
+                        <div className="font-mono font-bold text-slate-900">#{p.id}</div>
                         <Link to={`/requests/${p.request_id}`} className="text-purple-700 font-bold hover:underline">
-                          Req #{p.request_id}
+                          {p.order_ref || `Req #${p.request_id}`}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 font-mono font-bold text-slate-900">{p.utr}</td>
-                      <td className="px-4 py-3 font-bold text-slate-900">₹{p.amount}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900">{p.customer_name || 'Customer'}</div>
+                        <div className="text-[11px] text-slate-500">{p.customer_email || '—'}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900">
+                          <span>{p.utr}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUtr(p.id, p.utr)}
+                            title="Copy UTR"
+                            className="p-1 rounded hover:bg-slate-200 text-slate-500"
+                          >
+                            {copiedUtrId === p.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="text-[11px] text-slate-500">Expected: <strong className="text-slate-900">₹{p.expected_amount ?? p.amount}</strong></div>
+                        <div className="text-[11px] text-slate-500">Claimed: <strong className="text-slate-900">₹{p.amount}</strong></div>
+                        <div className="text-[11px] text-emerald-700 font-semibold">Verified: ₹{p.received_amount ?? 0}</div>
+                      </td>
                       <td className="px-4 py-3">
                         {p.screenshot_url ? (
                           <a
@@ -518,21 +830,40 @@ export const AdminDashboard = () => {
                       </td>
                       <td className="px-4 py-3">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          p.status === 'verified' ? 'bg-emerald-100 text-emerald-800' :
+                          p.status === 'verified' || p.status === 'overpayment' ? 'bg-emerald-100 text-emerald-800' :
+                          p.status === 'partially_paid' ? 'bg-amber-100 text-amber-800' :
                           p.status === 'rejected' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'
                         }`}>
-                          {p.status}
+                          {p.status.replace('_', ' ')}
                         </span>
+                        {(p.reconciliation_notes || p.rejection_reason) && (
+                          <p className="text-[11px] text-slate-500 mt-1 max-w-xs">{p.reconciliation_notes || p.rejection_reason}</p>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-slate-400">{new Date(p.created_at).toLocaleDateString()}</td>
                       <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                        {p.status === 'submitted' && (
+                        {(p.status === 'submitted' || p.status === 'under_verification') && (
                           <>
                             <button
-                              onClick={() => handleVerifyPayment(p.id)}
+                              onClick={() =>
+                                setPaymentVerifyModal({
+                                  open: true,
+                                  paymentId: p.id,
+                                  utr: p.utr,
+                                  expectedAmount: p.expected_amount || p.amount,
+                                  claimedAmount: p.amount,
+                                  priorReceived: p.received_amount || 0,
+                                  screenshotUrl: p.screenshot_url,
+                                  receivedAmount: String(p.amount),
+                                  bankRef: '',
+                                  txDate: new Date().toISOString().slice(0, 10),
+                                  reviewNote: '',
+                                  bankConfirmed: false,
+                                })
+                              }
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold"
                             >
-                              Verify & Unlock
+                              Verify / Reconcile
                             </button>
                             <button
                               onClick={() => setPaymentRejectModal({ open: true, paymentId: p.id, reason: '' })}
@@ -732,57 +1063,12 @@ export const AdminDashboard = () => {
       )}
 
       {/* MODAL 3: UPLOAD FINAL DELIVERABLES */}
-      {deliverablesModal.open && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Upload Final Deliverables</h3>
-              <p className="text-xs text-slate-500">Provide final PDF and DOCX. Page-1 watermarked preview will be auto-generated.</p>
-            </div>
-            <form onSubmit={handleDeliverablesSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                  Deliverable PDF *
-                </label>
-                <input
-                  type="file"
-                  required
-                  accept=".pdf"
-                  onChange={(e) => setDeliverablesModal({ ...deliverablesModal, pdfFile: e.target.files[0] })}
-                  className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
-                  Deliverable Word (.docx) *
-                </label>
-                <input
-                  type="file"
-                  required
-                  accept=".docx"
-                  onChange={(e) => setDeliverablesModal({ ...deliverablesModal, docxFile: e.target.files[0] })}
-                  className="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700"
-                />
-              </div>
-              <div className="flex justify-end space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null })}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 text-xs font-bold bg-brand-600 text-white rounded-lg hover:bg-brand-700"
-                >
-                  Upload & Generate Preview
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <DeliverablesUploadModal
+        open={deliverablesModal.open}
+        reqId={deliverablesModal.reqId}
+        onClose={() => setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null })}
+        onSuccess={handleDeliverablesSuccess}
+      />
 
       {/* MODAL 4: REJECT PAYMENT */}
       {paymentRejectModal.open && (
@@ -814,6 +1100,249 @@ export const AdminDashboard = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: VERIFY / REVIEW PAYMENT AMOUNT */}
+      {paymentVerifyModal.open && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-lg w-full space-y-4 shadow-xl">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Reconcile &amp; Verify Bank Payment</h3>
+              <div className="mt-2 grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase">Expected Fee</span>
+                  <strong className="text-slate-900">₹{paymentVerifyModal.expectedAmount}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase">Claimed UTR</span>
+                  <strong className="text-slate-900">₹{paymentVerifyModal.claimedAmount}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase">Previously Verified</span>
+                  <strong className="text-emerald-700">₹{paymentVerifyModal.priorReceived}</strong>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between text-xs text-slate-600">
+                <span>UTR: <strong className="font-mono text-slate-900">{paymentVerifyModal.utr}</strong></span>
+                {paymentVerifyModal.screenshotUrl && (
+                  <a
+                    href={resolveApiUrl(paymentVerifyModal.screenshotUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-purple-700 font-semibold hover:underline"
+                  >
+                    View Screenshot
+                  </a>
+                )}
+              </div>
+            </div>
+            <form onSubmit={handleVerifyPaymentSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                  Actual Credited Amount in Bank (₹) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={paymentVerifyModal.receivedAmount}
+                  onChange={(e) => setPaymentVerifyModal({ ...paymentVerifyModal, receivedAmount: e.target.value })}
+                  className="w-full text-sm font-mono bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+                {(paymentVerifyModal.priorReceived + Number(paymentVerifyModal.receivedAmount || 0)) < Number(paymentVerifyModal.expectedAmount) && (
+                  <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                    Remaining balance after this credit: ₹{Number(paymentVerifyModal.expectedAmount) - (paymentVerifyModal.priorReceived + Number(paymentVerifyModal.receivedAmount || 0))}. Deliverables stay LOCKED.
+                  </p>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                    Bank Reference
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentVerifyModal.bankRef}
+                    onChange={(e) => setPaymentVerifyModal({ ...paymentVerifyModal, bankRef: e.target.value })}
+                    placeholder="e.g. HDFC/IMPS/..."
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                    Transaction Date
+                  </label>
+                  <input
+                    type="date"
+                    value={paymentVerifyModal.txDate}
+                    onChange={(e) => setPaymentVerifyModal({ ...paymentVerifyModal, txDate: e.target.value })}
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 tracking-wider mb-1">
+                  Reconciliation Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={paymentVerifyModal.reviewNote}
+                  onChange={(e) => setPaymentVerifyModal({ ...paymentVerifyModal, reviewNote: e.target.value })}
+                  placeholder="Optional remark shown to the customer if partial/rejected..."
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+              <label className="flex items-start gap-2 text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={paymentVerifyModal.bankConfirmed}
+                  onChange={(e) => setPaymentVerifyModal({ ...paymentVerifyModal, bankConfirmed: e.target.checked })}
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span>I confirm I have verified this credit in the actual bank statement / UPI merchant settlement.</span>
+              </label>
+              <div className="flex justify-end space-x-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPaymentVerifyModal({
+                      open: false,
+                      paymentId: null,
+                      utr: '',
+                      expectedAmount: 0,
+                      claimedAmount: 0,
+                      priorReceived: 0,
+                      screenshotUrl: null,
+                      receivedAmount: '',
+                      bankRef: '',
+                      txDate: '',
+                      reviewNote: '',
+                      bankConfirmed: false,
+                    })
+                  }
+                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!paymentVerifyModal.bankConfirmed}
+                  className="px-4 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {(paymentVerifyModal.priorReceived + Number(paymentVerifyModal.receivedAmount || 0)) >= Number(paymentVerifyModal.expectedAmount)
+                    ? 'Verify & Unlock Deliverables'
+                    : 'Record Partial / Shortfall (Keep Locked)'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL 6: SUBMISSION DATA & CUSTOMER FILES */}
+      {detailModal.open && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto space-y-5 shadow-xl border border-slate-200">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {detailModal.data ? `${detailModal.data.request.order_ref} — ${detailModal.data.request.title}` : 'Submission Files & Data'}
+                </h3>
+                {detailModal.data?.author && (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Author: <strong className="text-slate-800">{detailModal.data.author.name}</strong> ({detailModal.data.author.email})
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Close details modal"
+                onClick={() => setDetailModal({ open: false, loading: false, error: '', data: null })}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {detailModal.loading ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-brand-600" />
+                <span>Loading submission files &amp; metadata...</span>
+              </div>
+            ) : detailModal.error ? (
+              <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                {detailModal.error}
+              </div>
+            ) : detailModal.data && (
+              <>
+                {/* Uploaded Files */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Uploaded Files ({detailModal.data.files?.length || 0})
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDetailModal(detailModal.data.request.id)}
+                      className="text-[11px] font-semibold text-brand-600 hover:underline inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Refresh Links</span>
+                    </button>
+                  </div>
+
+                  {!detailModal.data.files || detailModal.data.files.length === 0 ? (
+                    <p className="text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl p-4 text-center">
+                      No files uploaded for this submission yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                      {detailModal.data.files.map((f) => (
+                        <div key={f.id} className="px-4 py-3 flex items-center justify-between gap-3 bg-white">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-900 truncate">{f.filename}</p>
+                            <p className="text-[11px] text-slate-500">
+                              <span className="uppercase font-semibold text-indigo-700">{f.file_kind.replace(/_/g, ' ')}</span>
+                              {' • '}
+                              {f.size_bytes ? `${(f.size_bytes / 1024).toFixed(1)} KB` : 'Size unknown'}
+                            </p>
+                          </div>
+                          <a
+                            href={resolveApiUrl(f.download_url)}
+                            download={f.filename}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex-shrink-0 transition"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Submission Metadata & Notes */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Submission Metadata &amp; Notes</h4>
+                  {detailModal.data.request.notes && (
+                    <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <strong>Author Notes:</strong> {detailModal.data.request.notes}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                    {Object.entries(detailModal.data.request.metadata_json || {}).map(([k, v]) => (
+                      <div key={k} className="truncate">
+                        <span className="text-slate-500 capitalize">{k.replace(/_/g, ' ')}: </span>
+                        <strong className="text-slate-800">{String(v)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

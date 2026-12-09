@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.limiter import limiter
 from app.core.middleware import SecurityHeadersMiddleware
-from app.routers import admin, auth, commercial, files, growth, payments, requests, tools
+from app.routers import admin, auth, commercial, files, growth, payments, requests, tools, workspace
 
 logger = logging.getLogger("marginly.security")
 
@@ -65,6 +65,7 @@ app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(tools.router, prefix=settings.API_V1_STR)
 app.include_router(commercial.router, prefix=settings.API_V1_STR)
 app.include_router(growth.router, prefix=settings.API_V1_STR)
+app.include_router(workspace.router, prefix=settings.API_V1_STR)
 
 
 # 5. Liveness & Readiness Health Endpoints

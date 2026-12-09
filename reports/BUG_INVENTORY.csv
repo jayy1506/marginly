@@ -1,0 +1,5 @@
+id,severity,component,summary,status
+BUG-AUTO-01,P2,academic_tools.py,ASCII-only _WORD_RE miscounted accented/Unicode words,FIXED
+BUG-AUTO-02,P1,frontend/src/api/client.js,Leading whitespace/tab in VITE_API_URL caused https://\thttps:// Network Error,FIXED
+BUG-AUTO-03,P1,backend/app/core/database.py,SQLAlchemy 2.1+ defaulted postgresql:// to missing psycopg3 instead of psycopg2,FIXED
+BUG-AUTO-04,P0,Dockerfile,pip --user under /root/.local unreadable by non-root appuser,FIXED

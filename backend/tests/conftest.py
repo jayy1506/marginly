@@ -8,7 +8,7 @@ os.environ["SECRET_KEY"] = "test-secret-key-at-least-32-chars-long-123456"
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TEST_DIR, 'test.db')}"
 os.environ["STORAGE_TYPE"] = "local"
 os.environ["UPLOAD_DIR"] = os.path.join(_TEST_DIR, "uploads")
-os.environ["ADMIN_EMAIL"] = "admin@marginly.test"
+os.environ["ADMIN_EMAIL"] = "admin@marginly.edu"
 os.environ["FIREBASE_API_KEY"] = "test-firebase-api-key"
 
 import pytest
@@ -50,7 +50,7 @@ TEST_TOKENS = {
     "token-admin": {
         "uid": "uid-admin",
         "sub": "uid-admin",
-        "email": "admin@marginly.test",
+        "email": "admin@marginly.edu",
         "name": "Admin User",
         "email_verified": True,
         "admin": True,
@@ -58,7 +58,7 @@ TEST_TOKENS = {
     "token-admin-no-claim": {
         "uid": "uid-admin",
         "sub": "uid-admin",
-        "email": "admin@marginly.test",
+        "email": "admin@marginly.edu",
         "name": "Admin User",
         "email_verified": True,
         "admin": False,

@@ -46,6 +46,15 @@ export const AuthProvider = ({ children }) => {
     return res.user;
   };
 
+  const googleSignIn = async (idToken) => {
+    const res = await authApi.googleLogin(idToken);
+    if (res.access_token) {
+      localStorage.setItem('marginly_token', res.access_token);
+    }
+    setUser(res.user);
+    return res.user;
+  };
+
   const resetPassword = async (email) => {
     return await authApi.forgotPassword(email);
   };
@@ -86,6 +95,7 @@ export const AuthProvider = ({ children }) => {
     isEmailVerified,
     login,
     register,
+    googleSignIn,
     resetPassword,
     resendVerification,
     logout,

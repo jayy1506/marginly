@@ -17,10 +17,11 @@ from app.models.growth import (
     ResourceArticle,
 )
 from app.models.file import File, FileKind
-from app.models.payment import Payment, PaymentStatus
+from app.models.payment import Payment, PaymentStatus, PaymentTransaction
 from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
 from app.models.user import User, UserRole
+from app.models.workspace import ManuscriptRevision
 
 __all__ = [
     "User",
@@ -30,6 +31,7 @@ __all__ = [
     "ServiceType",
     "Payment",
     "PaymentStatus",
+    "PaymentTransaction",
     "File",
     "FileKind",
     "Comment",
@@ -47,4 +49,5 @@ __all__ = [
     "ResourceArticle",
     "OnboardingDraft",
     "ReferralReward",
+    "ManuscriptRevision",
 ]

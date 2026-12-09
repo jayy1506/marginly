@@ -1,0 +1,838 @@
+{
+  "total_paths": 100,
+  "total_operations": 104,
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/",
+      "summary": "Root",
+      "tags": "",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/analytics/funnel",
+      "summary": "Get Analytics Funnel",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit-logs",
+      "summary": "Get Audit Logs",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/bi/metrics",
+      "summary": "Get Bi Metrics",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/coupons",
+      "summary": "List Coupons",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/coupons",
+      "summary": "Create Coupon",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/coupons/{coupon_id}",
+      "summary": "Deactivate Coupon",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/feature-flags",
+      "summary": "Update Feature Flags",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/finance/expenses",
+      "summary": "List Expenses",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/finance/expenses",
+      "summary": "Add Expense",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/finance/export.csv",
+      "summary": "Export Transactions Csv",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/finance/summary",
+      "summary": "Get Finance Summary",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/institutional-enquiries",
+      "summary": "List Institutional Enquiries",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/institutional-enquiries/{enq_id}",
+      "summary": "Update Institutional Enquiry",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/leads",
+      "summary": "List Leads",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/leads/export.csv",
+      "summary": "Export Leads Csv",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/leads/{lead_id}",
+      "summary": "Update Lead",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/payments",
+      "summary": "Get Payment Queue",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/payments/{id}/reject",
+      "summary": "Reject Payment",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/payments/{id}/verify",
+      "summary": "Verify Payment",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/pricing",
+      "summary": "Update Pricing",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/referrals/{reward_id}/approve",
+      "summary": "Approve Referral Reward",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/requests",
+      "summary": "Get All Requests",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/requests/{id}",
+      "summary": "Get Admin Request Detail",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/requests/{id}/approve",
+      "summary": "Approve Request",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/requests/{id}/deliverables",
+      "summary": "Upload Deliverables",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/requests/{id}/in-progress",
+      "summary": "Mark In Progress",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/requests/{id}/quote",
+      "summary": "Set Request Quote",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/requests/{id}/refund",
+      "summary": "Process Refund",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/requests/{id}/reject",
+      "summary": "Reject Request",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/resources",
+      "summary": "Create Resource",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/settings",
+      "summary": "Get Settings",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/settings",
+      "summary": "Update Settings",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/settings/qr-upload",
+      "summary": "Upload Qr Image",
+      "tags": "admin",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/tickets",
+      "summary": "Admin List Tickets",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/tickets/{ticket_id}/reply",
+      "summary": "Admin Reply Ticket",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/analytics/event",
+      "summary": "Record Analytics Event",
+      "tags": "commercial",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/delete-account",
+      "summary": "Request Account Deletion",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/forgot-password",
+      "summary": "Forgot Password",
+      "tags": "auth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/google",
+      "summary": "Google Sign In",
+      "tags": "auth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "summary": "Login",
+      "tags": "auth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "summary": "Logout",
+      "tags": "auth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "summary": "Get Me",
+      "tags": "auth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/auth/preferences",
+      "summary": "Update Preferences",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "summary": "Refresh Session",
+      "tags": "auth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/register",
+      "summary": "Register",
+      "tags": "auth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/resend-verification",
+      "summary": "Resend Verification",
+      "tags": "auth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/sync",
+      "summary": "Sync User",
+      "tags": "auth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/coupons/validate",
+      "summary": "Validate Coupon",
+      "tags": "commercial",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/feature-flags",
+      "summary": "Get Feature Flags",
+      "tags": "commercial",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/feedback",
+      "summary": "Submit Feedback",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/feedback/public",
+      "summary": "Get Public Feedback",
+      "tags": "commercial",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/download/{file_id}",
+      "summary": "Download File",
+      "tags": "files",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/files/public/{filename}",
+      "summary": "Get Public Qr",
+      "tags": "files",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/growth/experiment",
+      "summary": "Get Experiment Variant",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/growth/institutional-enquiries",
+      "summary": "Submit Institutional Enquiry",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/growth/leads",
+      "summary": "Capture Lead",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/growth/onboarding/save",
+      "summary": "Save Onboarding Draft",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/growth/onboarding/{session_id}",
+      "summary": "Get Onboarding Draft",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/growth/packages",
+      "summary": "Get Service Packages",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/health",
+      "summary": "Health Check",
+      "tags": "health",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "summary": "Get My Notifications",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/notifications/{id}/read",
+      "summary": "Mark Notification Read",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/payments/info/{request_id}",
+      "summary": "Get Payment Info",
+      "tags": "payments",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/payments/screenshot/{payment_id}",
+      "summary": "Get Payment Screenshot",
+      "tags": "payments",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/payments/submit-utr",
+      "summary": "Submit Utr",
+      "tags": "payments",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/pricing",
+      "summary": "Get Public Pricing",
+      "tags": "commercial",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/referrals/claim",
+      "summary": "Claim Referral Reward",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/referrals/history",
+      "summary": "My Referral History",
+      "tags": "growth",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/referrals/me",
+      "summary": "Get My Referral",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/requests",
+      "summary": "Get My Requests",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/article",
+      "summary": "Submit Article Request",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/journal",
+      "summary": "Submit Journal Request",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/project",
+      "summary": "Submit Project Request",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/thesis",
+      "summary": "Submit Thesis Request",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/requests/{id}",
+      "summary": "Get Request Detail",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/{id}/apply-coupon",
+      "summary": "Apply Coupon To Request",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/{id}/cancel",
+      "summary": "Cancel Request",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/requests/{id}/comments",
+      "summary": "Get Comments",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/{id}/comments",
+      "summary": "Add Comment",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/{id}/complete",
+      "summary": "Complete Request",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/requests/{id}/deliverables",
+      "summary": "Get Deliverable Downloads",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/{id}/files",
+      "summary": "Upload Request Files",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/requests/{id}/preview",
+      "summary": "Get Request Preview",
+      "tags": "requests",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/requests/{id}/receipt",
+      "summary": "Get Payment Receipt",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/requests/{id}/revision",
+      "summary": "Request Revision",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/resources",
+      "summary": "List Resources",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/resources/{slug}",
+      "summary": "Get Resource",
+      "tags": "growth",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tickets",
+      "summary": "Create Ticket",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tickets/me",
+      "summary": "List My Tickets",
+      "tags": "commercial",
+      "auth_required": true,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/abstract-check",
+      "summary": "Abstract Check",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/citation-consistency",
+      "summary": "Citation Consistency",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/duplicate-references",
+      "summary": "Duplicate References",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/health-check",
+      "summary": "Manuscript Health Check",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tools/journal-checklist",
+      "summary": "Journal Checklist",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/readability",
+      "summary": "Readability",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/readiness-report",
+      "summary": "Readiness Report",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/section-analysis",
+      "summary": "Section Analysis",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/statistical-check",
+      "summary": "Statistical Check",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/verify-dois",
+      "summary": "Verify Dois",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tools/word-count",
+      "summary": "Word Count",
+      "tags": "academic-tools",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "summary": "Health Check",
+      "tags": "health",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/health/live",
+      "summary": "Health Check",
+      "tags": "health",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    },
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "summary": "Readiness Check",
+      "tags": "health",
+      "auth_required": false,
+      "contract_tested": "PASS"
+    }
+  ]
+}

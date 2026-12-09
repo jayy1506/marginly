@@ -15,11 +15,12 @@ from app.core.config import settings
 logger = logging.getLogger("marginly.firebase")
 
 _firebase_app = None
+_has_service_account = False
 _CERTS_CACHE: dict = {"certs": {}, "expires_at": 0.0}
 
 
 def get_firebase_app():
-    global _firebase_app
+    global _firebase_app, _has_service_account
     if _firebase_app is not None:
         return _firebase_app
 
@@ -28,8 +29,14 @@ def get_firebase_app():
 
     if sa_json:
         try:
-            if sa_json.strip().startswith("{"):
-                cred_dict = json.loads(sa_json)
+            stripped = sa_json.strip()
+            if stripped.startswith("{"):
+                try:
+                    cred_dict = json.loads(stripped)
+                except json.JSONDecodeError:
+                    cred_dict = json.loads(stripped, strict=False)
+                if isinstance(cred_dict.get("private_key"), str):
+                    cred_dict["private_key"] = cred_dict["private_key"].replace("\\n", "\n")
                 cred = credentials.Certificate(cred_dict)
             elif os.path.isfile(sa_json):
                 cred = credentials.Certificate(sa_json)
@@ -40,20 +47,16 @@ def get_firebase_app():
         if cred:
             _firebase_app = firebase_admin.initialize_app(
                 cred,
-                {
-                    "projectId": settings.FIREBASE_PROJECT_ID,
-                    "storageBucket": settings.FIREBASE_STORAGE_BUCKET,
-                },
+                {"projectId": settings.FIREBASE_PROJECT_ID},
             )
-            logger.info("Firebase Admin SDK initialized with Service Account credentials.")
+            _has_service_account = True
+            logger.info("Firebase Admin SDK initialized for Auth with Service Account credentials.")
         elif not firebase_admin._apps:
             _firebase_app = firebase_admin.initialize_app(
-                options={
-                    "projectId": settings.FIREBASE_PROJECT_ID,
-                    "storageBucket": settings.FIREBASE_STORAGE_BUCKET,
-                }
+                options={"projectId": settings.FIREBASE_PROJECT_ID}
             )
-            logger.info("Firebase Admin SDK initialized with default options.")
+            _has_service_account = False
+            logger.info("Firebase Admin SDK initialized for Auth with default options.")
         else:
             _firebase_app = firebase_admin.get_app()
     except Exception as e:
@@ -99,8 +102,8 @@ def verify_firebase_id_token(id_token: str) -> dict:
     only when Admin SDK credentials are not configured.
     """
     app = get_firebase_app()
-    if app is not None and settings.FIREBASE_SERVICE_ACCOUNT_JSON:
+    if app is not None and _has_service_account:
         # Fail closed on revoked, disabled, expired, or invalid tokens
-        return firebase_auth.verify_id_token(id_token, check_revoked=True, app=app)
+        return firebase_auth.verify_id_token(id_token, check_revoked=True, clock_skew_seconds=10, app=app)
 
     return verify_token_via_public_keys(id_token)

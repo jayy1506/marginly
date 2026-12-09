@@ -1,8 +1,6 @@
 import csv
 import hashlib
 import io
-import json
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request as FastAPIRequest, status
 from fastapi.responses import StreamingResponse
@@ -12,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db, require_admin
 from app.core.limiter import limiter
-from app.core.sanitizer import sanitize_text
+from app.core.sanitizer import sanitize_csv_cell, sanitize_text
 from app.models.audit import AuditLog
-from app.models.commercial import AnalyticsEvent, Expense
+from app.models.commercial import AnalyticsEvent
 from app.models.growth import (
     InstitutionalEnquiry,
     Lead,
@@ -24,7 +22,6 @@ from app.models.growth import (
 )
 from app.models.payment import Payment, PaymentStatus
 from app.models.request import Request, RequestStatus
-from app.models.setting import SystemSetting
 from app.models.user import User
 from app.routers.commercial import _get_pricing_config
 
@@ -212,7 +209,16 @@ def export_leads_csv(db: Session = Depends(get_db), admin_user: User = Depends(r
     w = csv.writer(buf)
     w.writerow(["ID", "Name", "Email", "Stage", "ServiceInterest", "UTMSource", "Consent", "CreatedAt"])
     for ld in leads:
-        w.writerow([ld.id, ld.name, ld.email, ld.stage, ld.service_interest or "", ld.utm_source or "", ld.consent, ld.created_at.isoformat()])
+        w.writerow([
+            ld.id,
+            sanitize_csv_cell(ld.name),
+            sanitize_csv_cell(ld.email),
+            sanitize_csv_cell(ld.stage),
+            sanitize_csv_cell(ld.service_interest or ""),
+            sanitize_csv_cell(ld.utm_source or ""),
+            ld.consent,
+            ld.created_at.isoformat(),
+        ])
     buf.seek(0)
     return StreamingResponse(io.BytesIO(buf.getvalue().encode("utf-8")), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="marginly_leads.csv"'})
 

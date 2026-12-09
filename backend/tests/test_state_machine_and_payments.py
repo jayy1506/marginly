@@ -69,19 +69,30 @@ def test_full_e2e_customer_journey_and_state_machine(client):
     locked_deliv = client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a"))
     assert locked_deliv.status_code == 403
 
-    # 7. Amount mismatch rejected
-    bad_amt = client.post(
+    # 7. Partial amount submitted -> recorded for admin review, deliverables remain LOCKED, admin flags shortfall
+    partial_amt = client.post(
         "/api/v1/payments/submit-utr",
         headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "123456789012", "amount": "500"},
+        data={"request_id": req_id, "utr": "123456789011", "amount": "500"},
     )
-    assert bad_amt.status_code == 400
+    assert partial_amt.status_code == 200
+    assert partial_amt.json()["amount"] == 500
+    assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
+    shortfall_res = client.post(
+        f"/api/v1/admin/payments/{partial_amt.json()['id']}/verify",
+        headers=auth_headers("token-admin"),
+        json={"received_amount": 500, "review_note": "Short by ₹500"},
+    )
+    assert shortfall_res.status_code == 200
+    assert shortfall_res.json()["status"] == "partially_paid"
+    assert shortfall_res.json()["received_amount"] == 500
+    assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
 
-    # 8. User A submits valid 12-digit UTR
+    # 8. User A submits remaining ₹500 12-digit UTR
     utr_res = client.post(
         "/api/v1/payments/submit-utr",
         headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "123456789012", "amount": "1000"},
+        data={"request_id": req_id, "utr": "123456789012", "amount": "500"},
     )
     assert utr_res.status_code == 200
     payment_id = utr_res.json()["id"]

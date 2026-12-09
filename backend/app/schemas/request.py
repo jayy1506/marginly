@@ -24,6 +24,11 @@ class ArticleRequestCreate(BaseManuscriptCreate):
     citation_style: str = Field(..., min_length=2, max_length=50)
     help_needed: Optional[str] = Field("Full Article Drafting & Formatting", description="Deliverable scope")
     reference_format_check: Optional[bool] = False
+    abstract: Optional[str] = None
+    article_type: Optional[str] = None
+    research_methodology: Optional[str] = None
+    customer_results: Optional[str] = None
+    editing_requirements: Optional[str] = None
 
 class JournalPaperRequestCreate(BaseManuscriptCreate):
     field: str = Field(..., min_length=2, max_length=150)
@@ -34,6 +39,12 @@ class JournalPaperRequestCreate(BaseManuscriptCreate):
     citation_style: str = Field(..., min_length=2, max_length=50)
     services_needed: Optional[str] = Field("Full Journal Paper Drafting & Formatting", description="Deliverable scope")
     latex_preference: Optional[bool] = False
+    publisher_requirements: Optional[str] = None
+    submission_guidelines: Optional[str] = None
+    manuscript_length: Optional[str] = None
+    formatting_requirements: Optional[str] = None
+    reviewer_feedback: Optional[str] = None
+    customer_instructions: Optional[str] = None
 
 class ThesisRequestCreate(BaseManuscriptCreate):
     degree_and_university: str = Field(..., min_length=3, max_length=250)
@@ -43,6 +54,9 @@ class ThesisRequestCreate(BaseManuscriptCreate):
     chapters_needing_help: str = Field(..., min_length=2)
     services_needed: Optional[str] = Field("Full Thesis Drafting & Formatting")
     formatting_guidelines_note: Optional[str] = None
+    research_objectives: Optional[str] = None
+    methodology: Optional[str] = None
+    citation_style: Optional[str] = None
 
 class ProjectRequestCreate(BaseManuscriptCreate):
     domain: str = Field(..., min_length=2, max_length=150)
@@ -50,6 +64,12 @@ class ProjectRequestCreate(BaseManuscriptCreate):
     report_ppt_needed: bool = False
     services_needed: Optional[str] = Field("Full Project Report & Documentation")
     code_review_required: Optional[bool] = False
+    problem_statement: Optional[str] = None
+    objectives: Optional[str] = None
+    methodology: Optional[str] = None
+    existing_implementation: Optional[str] = None
+    dataset_info: Optional[str] = None
+    review_requirements: Optional[str] = None
 
 class RequestOut(BaseModel):
     id: int
@@ -66,6 +86,9 @@ class RequestOut(BaseModel):
     deadline: Optional[str] = None
     notes: Optional[str] = None
     metadata_json: Optional[str] = None
+    submission_version: int = 1
+    schema_version: str = "1.0"
+    progress_percent: int = 0
     created_at: datetime
     updated_at: datetime
     has_preview: bool = False
@@ -84,3 +107,20 @@ class AdminRejectRequest(BaseModel):
 
 class AdminStatusUpdateRequest(BaseModel):
     status: RequestStatus
+
+
+class EditorialWorkspaceUpdate(BaseModel):
+    internal_notes: Optional[str] = Field(None, max_length=5000)
+    review_observations: Optional[str] = Field(None, max_length=5000)
+    editorial_checklist: Optional[List[Dict[str, Any]]] = None
+    progress_percent: Optional[int] = Field(None, ge=0, le=100)
+    deadline: Optional[str] = Field(None, max_length=100)
+    status: Optional[RequestStatus] = None
+
+
+class RevisionCreateInput(BaseModel):
+    instructions: str = Field(..., min_length=3, max_length=4000)
+
+
+class RevisionUpdateInput(BaseModel):
+    status: str = Field(..., pattern="^(requested|in_progress|completed)$")

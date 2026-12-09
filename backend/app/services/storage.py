@@ -14,7 +14,6 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pypdf import PdfReader
 
 from app.core.config import settings
-from app.core.firebase import get_firebase_app
 
 logger = logging.getLogger("marginly.storage")
 
@@ -105,23 +104,27 @@ class StorageService:
     def __init__(self):
         self.upload_dir = settings.UPLOAD_DIR
         os.makedirs(self.upload_dir, exist_ok=True)
+        self._mongo_client = None
 
-    def _get_firebase_bucket(self):
-        """Returns Firebase Storage bucket if STORAGE_TYPE is firebase and Admin SDK is initialized."""
-        if settings.STORAGE_TYPE.lower() != "firebase":
-            return None
-        if not settings.FIREBASE_SERVICE_ACCOUNT_JSON:
-            logger.warning("STORAGE_TYPE=firebase set, but FIREBASE_SERVICE_ACCOUNT_JSON is missing. Falling back to local storage.")
-            return None
-        app = get_firebase_app()
-        if not app:
-            return None
+    def _is_production(self) -> bool:
+        return bool(os.getenv("RENDER") or os.getenv("ENV", "").lower() == "production")
+
+    def _get_gridfs_bucket(self):
+        """Returns a MongoDB GridFSBucket when STORAGE_TYPE=mongodb."""
         try:
-            from firebase_admin import storage as fb_storage
-            return fb_storage.bucket(settings.FIREBASE_STORAGE_BUCKET, app=app)
-        except Exception as e:
-            logger.warning(f"Could not access Firebase Storage bucket: {e}")
-            return None
+            import gridfs
+            from pymongo import MongoClient
+
+            if self._mongo_client is None:
+                self._mongo_client = MongoClient(settings.MONGODB_URI, serverSelectionTimeoutMS=5000)
+            db = self._mongo_client[settings.MONGODB_DB_NAME]
+            return gridfs.GridFSBucket(db)
+        except Exception as exc:
+            logger.error("MongoDB GridFS initialization failed: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="MongoDB private file storage is unavailable.",
+            ) from exc
 
     def _read_bounded_bytes(self, upload_file: UploadFile) -> bytes:
         chunks = []
@@ -151,7 +154,8 @@ class StorageService:
         upload_file: UploadFile,
         subfolder: str = "general",
         allowed_extensions: list[str] | None = None,
-    ) -> tuple[str, str, int, str]:
+        return_bytes: bool = False,
+    ) -> tuple[str, str, int, str] | tuple[str, str, int, str, bytes]:
         """
         Validates file size, magic bytes, document structure, generates a random UUID
         object identifier, and saves to Firebase Storage or local disk.
@@ -201,18 +205,30 @@ class StorageService:
         mime_type = guessed_mime
         random_filename = f"{uuid.uuid4().hex}.{final_ext}"
         stored_path = self.save_bytes(data, random_filename, subfolder=safe_subfolder, mime_type=mime_type)
+        if return_bytes:
+            return orig_filename, stored_path, size_bytes, mime_type, data
         return orig_filename, stored_path, size_bytes, mime_type
 
     def save_bytes(self, data: bytes, filename: str, subfolder: str = "general", mime_type: str = "application/octet-stream") -> str:
-        """Saves raw bytes to Firebase Storage (prefixed with firebase://) or local disk."""
+        """Saves raw bytes to MongoDB GridFS (or local disk in non-production when STORAGE_TYPE=local)."""
         safe_subfolder = _validate_subfolder(subfolder)
         safe_name = os.path.basename(filename)
-        bucket = self._get_firebase_bucket()
-        if bucket:
-            blob_path = f"{safe_subfolder}/{safe_name}"
-            blob = bucket.blob(blob_path)
-            blob.upload_from_string(data, content_type=mime_type)
-            return f"firebase://{blob_path}"
+
+        if settings.STORAGE_TYPE.lower() == "mongodb" or self._is_production():
+            bucket = self._get_gridfs_bucket()
+            try:
+                file_id = bucket.upload_from_stream(
+                    safe_name,
+                    io.BytesIO(data),
+                    metadata={"subfolder": safe_subfolder, "contentType": mime_type},
+                )
+                return f"mongodb://{file_id}"
+            except Exception as exc:
+                logger.error("MongoDB GridFS upload failed for %s/%s: %s", safe_subfolder, safe_name, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Failed to upload file to MongoDB storage. Please check MONGODB_URI connectivity.",
+                ) from exc
 
         folder_path = os.path.join(self.upload_dir, safe_subfolder)
         os.makedirs(folder_path, exist_ok=True)
@@ -230,11 +246,11 @@ class StorageService:
     def delete_file(self, stored_path: str) -> None:
         """Best-effort cleanup for orphaned or failed uploads."""
         try:
-            if stored_path.startswith("firebase://"):
-                bucket = self._get_firebase_bucket()
-                if bucket:
-                    blob_path = stored_path[len("firebase://"):]
-                    bucket.blob(blob_path).delete()
+            if stored_path.startswith("mongodb://"):
+                from bson import ObjectId
+
+                bucket = self._get_gridfs_bucket()
+                bucket.delete(ObjectId(stored_path[len("mongodb://"):]))
                 return
             abs_path = self.get_absolute_path(stored_path)
             if os.path.isfile(abs_path):
@@ -243,16 +259,26 @@ class StorageService:
             logger.warning(f"Cleanup skipped for {stored_path}: {e}")
 
     def read_bytes(self, stored_path: str) -> bytes:
-        """Reads file bytes from Firebase Storage or local disk."""
-        if stored_path.startswith("firebase://"):
-            blob_path = stored_path[len("firebase://"):]
-            app = get_firebase_app()
-            from firebase_admin import storage as fb_storage
-            bucket = fb_storage.bucket(settings.FIREBASE_STORAGE_BUCKET, app=app)
-            blob = bucket.blob(blob_path)
-            if not blob.exists():
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found in cloud storage.")
-            return blob.download_as_bytes()
+        """Reads file bytes from MongoDB GridFS, Firebase Storage, or local disk."""
+        if stored_path.startswith("mongodb://"):
+            from bson import ObjectId
+            from gridfs.errors import NoFile
+
+            bucket = self._get_gridfs_bucket()
+            try:
+                oid = ObjectId(stored_path[len("mongodb://"):])
+                stream = bucket.open_download_stream(oid)
+                return stream.read()
+            except NoFile as exc:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found in MongoDB storage.") from exc
+            except HTTPException:
+                raise
+            except Exception as exc:
+                logger.error("MongoDB GridFS read failed for %s: %s", stored_path, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="MongoDB file storage is temporarily unavailable.",
+                ) from exc
 
         abs_path = self.get_absolute_path(stored_path)
         if not os.path.exists(abs_path):
@@ -270,10 +296,35 @@ class StorageService:
             "Cache-Control": "no-store, private",
         }
 
-        if stored_path.startswith("firebase://"):
-            data = self.read_bytes(stored_path)
+        if stored_path.startswith("mongodb://"):
+            from bson import ObjectId
+            from gridfs.errors import NoFile
+
+            bucket = self._get_gridfs_bucket()
+            try:
+                oid = ObjectId(stored_path[len("mongodb://"):])
+                grid_out = bucket.open_download_stream(oid)
+            except NoFile as exc:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found in MongoDB storage.") from exc
+            except Exception as exc:
+                logger.error("MongoDB GridFS stream failed for %s: %s", stored_path, exc)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="MongoDB file storage is temporarily unavailable.",
+                ) from exc
+
+            def _iter_gridfs():
+                try:
+                    while True:
+                        chunk = grid_out.read(65536)
+                        if not chunk:
+                            break
+                        yield chunk
+                finally:
+                    grid_out.close()
+
             return StreamingResponse(
-                io.BytesIO(data),
+                _iter_gridfs(),
                 media_type=media_type or "application/octet-stream",
                 headers=headers,
             )

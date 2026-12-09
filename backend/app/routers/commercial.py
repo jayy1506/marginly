@@ -1,17 +1,18 @@
 import csv
 import io
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db, require_admin
-from app.core.sanitizer import sanitize_text
+from app.core.sanitizer import sanitize_csv_cell, sanitize_text
 from app.core.state_machine import validate_status_transition
 from app.models.audit import AuditLog
 from app.models.commercial import (
@@ -27,8 +28,8 @@ from app.models.payment import Payment, PaymentStatus
 from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
 from app.models.user import User, UserRole
-from app.services.email import email_service
 
+logger = logging.getLogger("marginly.commercial")
 router = APIRouter(tags=["commercial"])
 
 
@@ -117,8 +118,8 @@ def _get_pricing_config(db: Session) -> dict:
     if setting:
         try:
             return json.loads(setting.value)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to parse pricing_config JSON: %s", exc)
     return {"article_price": 1000, "journal_price": 3000, "tax_rate_percent": 0.0}
 
 
@@ -327,9 +328,9 @@ def export_transactions_csv(db: Session = Depends(get_db), admin_user: User = De
         writer.writerow([
             p.id,
             p.request_id,
-            req.order_ref if req else "",
-            req.invoice_number if req else "",
-            p.utr,
+            sanitize_csv_cell(req.order_ref if req else ""),
+            sanitize_csv_cell(req.invoice_number if req else ""),
+            sanitize_csv_cell(p.utr),
             p.amount,
             p.status.value,
             p.created_at.isoformat(),
@@ -590,8 +591,8 @@ def get_feature_flags(db: Session = Depends(get_db)):
     if s:
         try:
             return json.loads(s.value)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to parse feature_flags JSON: %s", exc)
     return {"maintenance_mode": False, "enable_coupons": True, "enable_referrals": True, "enable_academic_tools": True}
 
 

@@ -1,0 +1,105 @@
+method,path,tags,auth_required,contract_tested,summary
+GET,/,,False,PASS,Root
+GET,/api/v1/admin/analytics/funnel,commercial,True,PASS,Get Analytics Funnel
+GET,/api/v1/admin/audit-logs,admin,True,PASS,Get Audit Logs
+GET,/api/v1/admin/bi/metrics,growth,True,PASS,Get Bi Metrics
+GET,/api/v1/admin/coupons,commercial,True,PASS,List Coupons
+POST,/api/v1/admin/coupons,commercial,True,PASS,Create Coupon
+DELETE,/api/v1/admin/coupons/{coupon_id},commercial,True,PASS,Deactivate Coupon
+PUT,/api/v1/admin/feature-flags,commercial,True,PASS,Update Feature Flags
+GET,/api/v1/admin/finance/expenses,commercial,True,PASS,List Expenses
+POST,/api/v1/admin/finance/expenses,commercial,True,PASS,Add Expense
+GET,/api/v1/admin/finance/export.csv,commercial,True,PASS,Export Transactions Csv
+GET,/api/v1/admin/finance/summary,commercial,True,PASS,Get Finance Summary
+GET,/api/v1/admin/institutional-enquiries,growth,True,PASS,List Institutional Enquiries
+PUT,/api/v1/admin/institutional-enquiries/{enq_id},growth,True,PASS,Update Institutional Enquiry
+GET,/api/v1/admin/leads,growth,True,PASS,List Leads
+GET,/api/v1/admin/leads/export.csv,growth,True,PASS,Export Leads Csv
+PUT,/api/v1/admin/leads/{lead_id},growth,True,PASS,Update Lead
+GET,/api/v1/admin/payments,admin,True,PASS,Get Payment Queue
+POST,/api/v1/admin/payments/{id}/reject,admin,True,PASS,Reject Payment
+POST,/api/v1/admin/payments/{id}/verify,admin,True,PASS,Verify Payment
+PUT,/api/v1/admin/pricing,commercial,True,PASS,Update Pricing
+POST,/api/v1/admin/referrals/{reward_id}/approve,growth,True,PASS,Approve Referral Reward
+GET,/api/v1/admin/requests,admin,True,PASS,Get All Requests
+GET,/api/v1/admin/requests/{id},admin,True,PASS,Get Admin Request Detail
+POST,/api/v1/admin/requests/{id}/approve,admin,True,PASS,Approve Request
+POST,/api/v1/admin/requests/{id}/deliverables,admin,True,PASS,Upload Deliverables
+POST,/api/v1/admin/requests/{id}/in-progress,admin,True,PASS,Mark In Progress
+POST,/api/v1/admin/requests/{id}/quote,admin,True,PASS,Set Request Quote
+POST,/api/v1/admin/requests/{id}/refund,commercial,True,PASS,Process Refund
+POST,/api/v1/admin/requests/{id}/reject,admin,True,PASS,Reject Request
+POST,/api/v1/admin/resources,growth,True,PASS,Create Resource
+GET,/api/v1/admin/settings,admin,True,PASS,Get Settings
+PUT,/api/v1/admin/settings,admin,True,PASS,Update Settings
+POST,/api/v1/admin/settings/qr-upload,admin,True,PASS,Upload Qr Image
+GET,/api/v1/admin/tickets,commercial,True,PASS,Admin List Tickets
+POST,/api/v1/admin/tickets/{ticket_id}/reply,commercial,True,PASS,Admin Reply Ticket
+POST,/api/v1/analytics/event,commercial,False,PASS,Record Analytics Event
+POST,/api/v1/auth/delete-account,commercial,True,PASS,Request Account Deletion
+POST,/api/v1/auth/forgot-password,auth,False,PASS,Forgot Password
+POST,/api/v1/auth/google,auth,False,PASS,Google Sign In
+POST,/api/v1/auth/login,auth,False,PASS,Login
+POST,/api/v1/auth/logout,auth,True,PASS,Logout
+GET,/api/v1/auth/me,auth,True,PASS,Get Me
+PUT,/api/v1/auth/preferences,commercial,True,PASS,Update Preferences
+POST,/api/v1/auth/refresh,auth,False,PASS,Refresh Session
+POST,/api/v1/auth/register,auth,False,PASS,Register
+POST,/api/v1/auth/resend-verification,auth,True,PASS,Resend Verification
+POST,/api/v1/auth/sync,auth,True,PASS,Sync User
+POST,/api/v1/coupons/validate,commercial,False,PASS,Validate Coupon
+GET,/api/v1/feature-flags,commercial,False,PASS,Get Feature Flags
+POST,/api/v1/feedback,commercial,True,PASS,Submit Feedback
+GET,/api/v1/feedback/public,commercial,False,PASS,Get Public Feedback
+GET,/api/v1/files/download/{file_id},files,False,PASS,Download File
+GET,/api/v1/files/public/{filename},files,False,PASS,Get Public Qr
+GET,/api/v1/growth/experiment,growth,False,PASS,Get Experiment Variant
+POST,/api/v1/growth/institutional-enquiries,growth,False,PASS,Submit Institutional Enquiry
+POST,/api/v1/growth/leads,growth,False,PASS,Capture Lead
+POST,/api/v1/growth/onboarding/save,growth,False,PASS,Save Onboarding Draft
+GET,/api/v1/growth/onboarding/{session_id},growth,False,PASS,Get Onboarding Draft
+GET,/api/v1/growth/packages,growth,False,PASS,Get Service Packages
+GET,/api/v1/health,health,False,PASS,Health Check
+GET,/api/v1/notifications,commercial,True,PASS,Get My Notifications
+POST,/api/v1/notifications/{id}/read,commercial,True,PASS,Mark Notification Read
+GET,/api/v1/payments/info/{request_id},payments,True,PASS,Get Payment Info
+GET,/api/v1/payments/screenshot/{payment_id},payments,True,PASS,Get Payment Screenshot
+POST,/api/v1/payments/submit-utr,payments,True,PASS,Submit Utr
+GET,/api/v1/pricing,commercial,False,PASS,Get Public Pricing
+POST,/api/v1/referrals/claim,growth,True,PASS,Claim Referral Reward
+GET,/api/v1/referrals/history,growth,True,PASS,My Referral History
+GET,/api/v1/referrals/me,commercial,True,PASS,Get My Referral
+GET,/api/v1/requests,requests,True,PASS,Get My Requests
+POST,/api/v1/requests/article,requests,True,PASS,Submit Article Request
+POST,/api/v1/requests/journal,requests,True,PASS,Submit Journal Request
+POST,/api/v1/requests/project,requests,True,PASS,Submit Project Request
+POST,/api/v1/requests/thesis,requests,True,PASS,Submit Thesis Request
+GET,/api/v1/requests/{id},requests,True,PASS,Get Request Detail
+POST,/api/v1/requests/{id}/apply-coupon,commercial,True,PASS,Apply Coupon To Request
+POST,/api/v1/requests/{id}/cancel,commercial,True,PASS,Cancel Request
+GET,/api/v1/requests/{id}/comments,requests,True,PASS,Get Comments
+POST,/api/v1/requests/{id}/comments,requests,True,PASS,Add Comment
+POST,/api/v1/requests/{id}/complete,commercial,True,PASS,Complete Request
+GET,/api/v1/requests/{id}/deliverables,requests,True,PASS,Get Deliverable Downloads
+POST,/api/v1/requests/{id}/files,requests,True,PASS,Upload Request Files
+GET,/api/v1/requests/{id}/preview,requests,True,PASS,Get Request Preview
+GET,/api/v1/requests/{id}/receipt,commercial,True,PASS,Get Payment Receipt
+POST,/api/v1/requests/{id}/revision,commercial,True,PASS,Request Revision
+GET,/api/v1/resources,growth,False,PASS,List Resources
+GET,/api/v1/resources/{slug},growth,False,PASS,Get Resource
+POST,/api/v1/tickets,commercial,True,PASS,Create Ticket
+GET,/api/v1/tickets/me,commercial,True,PASS,List My Tickets
+POST,/api/v1/tools/abstract-check,academic-tools,False,PASS,Abstract Check
+POST,/api/v1/tools/citation-consistency,academic-tools,False,PASS,Citation Consistency
+POST,/api/v1/tools/duplicate-references,academic-tools,False,PASS,Duplicate References
+POST,/api/v1/tools/health-check,academic-tools,False,PASS,Manuscript Health Check
+GET,/api/v1/tools/journal-checklist,academic-tools,False,PASS,Journal Checklist
+POST,/api/v1/tools/readability,academic-tools,False,PASS,Readability
+POST,/api/v1/tools/readiness-report,academic-tools,False,PASS,Readiness Report
+POST,/api/v1/tools/section-analysis,academic-tools,False,PASS,Section Analysis
+POST,/api/v1/tools/statistical-check,academic-tools,False,PASS,Statistical Check
+POST,/api/v1/tools/verify-dois,academic-tools,False,PASS,Verify Dois
+POST,/api/v1/tools/word-count,academic-tools,False,PASS,Word Count
+GET,/health,health,False,PASS,Health Check
+GET,/health/live,health,False,PASS,Health Check
+GET,/health/ready,health,False,PASS,Readiness Check

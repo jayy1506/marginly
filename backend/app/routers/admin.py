@@ -1,7 +1,7 @@
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File as FastAPIFile, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File as FastAPIFile, HTTPException, Query, UploadFile, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
@@ -12,13 +12,13 @@ from app.core.state_machine import validate_status_transition
 from app.models.audit import AuditLog
 from app.models.file import File as FileModel
 from app.models.file import FileKind
-from app.models.payment import Payment, PaymentStatus
+from app.models.payment import Payment, PaymentStatus, PaymentTransaction
 from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
 from app.models.user import User
 from app.routers.requests import serialize_request
 from app.schemas.audit import AuditLogOut
-from app.schemas.payment import PaymentOut
+from app.schemas.payment import PaymentOut, PaymentTransactionOut, PaymentVerifyInput
 from app.schemas.request import AdminQuoteRequest, AdminRejectRequest, RequestOut
 from app.schemas.setting import SettingOut, SettingUpdate
 from app.services.preview import generate_first_page_preview_bytes
@@ -37,6 +37,38 @@ def _signed_screenshot_url(payment: Payment, user_id: int) -> str | None:
         return None
     token = storage_service.generate_signed_token(payment.id, user_id, expires_minutes=10, purpose="screenshot")
     return f"/api/v1/payments/screenshot/{payment.id}?token={token}"
+
+
+def _serialize_admin_payment(p: Payment, admin_user_id: int) -> PaymentOut:
+    req = p.request
+    expected = p.expected_amount if p.expected_amount is not None else (req.price if req else None)
+    received = p.received_amount or 0
+    outstanding = max(0, (expected or 0) - received) if expected is not None else None
+    overpayment = max(0, received - (expected or 0)) if expected is not None else 0
+    return PaymentOut(
+        id=p.id,
+        request_id=p.request_id,
+        order_ref=req.order_ref if req else None,
+        service_type=req.service_type.value if (req and req.service_type) else None,
+        customer_name=req.user.name if (req and req.user) else None,
+        customer_email=req.user.email if (req and req.user) else None,
+        expected_amount=expected,
+        received_amount=received,
+        outstanding_balance=outstanding,
+        overpayment_amount=overpayment,
+        utr=p.utr,
+        amount=p.amount,
+        screenshot_url=_signed_screenshot_url(p, admin_user_id),
+        status=p.status,
+        rejection_reason=p.rejection_reason,
+        bank_reference=p.bank_reference,
+        transaction_date=p.transaction_date,
+        reconciliation_notes=p.reconciliation_notes,
+        verified_by=p.verified_by,
+        verified_at=p.verified_at,
+        created_at=p.created_at,
+        transactions=[PaymentTransactionOut.model_validate(t) for t in (p.transactions or [])],
+    )
 
 
 @router.get("/requests", response_model=list[RequestOut])
@@ -266,10 +298,11 @@ def upload_deliverables(
 
     rel_pdf = rel_docx = rel_preview = None
     try:
-        orig_pdf, rel_pdf, size_pdf, mime_pdf = storage_service.validate_and_save(
+        orig_pdf, rel_pdf, size_pdf, mime_pdf, pdf_bytes = storage_service.validate_and_save(
             pdf_file,
             subfolder=f"deliverables/{req.id}",
             allowed_extensions=["pdf"],
+            return_bytes=True,
         )
         orig_docx, rel_docx, size_docx, mime_docx = storage_service.validate_and_save(
             docx_file,
@@ -277,7 +310,6 @@ def upload_deliverables(
             allowed_extensions=["docx"],
         )
 
-        pdf_bytes = storage_service.read_bytes(rel_pdf)
         try:
             preview_bytes = generate_first_page_preview_bytes(pdf_bytes)
         except ValueError as exc:
@@ -354,37 +386,60 @@ def upload_deliverables(
 @router.get("/payments", response_model=list[PaymentOut])
 def get_payment_queue(
     status: PaymentStatus | None = Query(None),
+    search: str | None = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    query = db.query(Payment)
+    query = db.query(Payment).options(
+        joinedload(Payment.request).joinedload(Request.user),
+        joinedload(Payment.transactions),
+    )
     if status:
         query = query.filter(Payment.status == status)
-    payments = query.order_by(Payment.created_at.desc()).offset(skip).limit(limit).all()
-    return [
-        PaymentOut(
-            id=p.id,
-            request_id=p.request_id,
-            utr=p.utr,
-            amount=p.amount,
-            screenshot_url=_signed_screenshot_url(p, admin_user.id),
-            status=p.status,
-            rejection_reason=p.rejection_reason,
-            verified_at=p.verified_at,
-            created_at=p.created_at,
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        query = query.join(Request, Payment.request_id == Request.id).outerjoin(User, Request.user_id == User.id).filter(
+            or_(
+                Payment.utr.ilike(term),
+                Request.order_ref.ilike(term),
+                User.email.ilike(term),
+                User.name.ilike(term),
+            )
         )
-        for p in payments
-    ]
+    if date_from:
+        try:
+            query = query.filter(Payment.created_at >= datetime.fromisoformat(date_from))
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            dt_to = datetime.fromisoformat(date_to)
+            if len(date_to.strip()) <= 10:
+                dt_to = dt_to + timedelta(days=1)
+            query = query.filter(Payment.created_at <= dt_to)
+        except ValueError:
+            pass
+    payments = query.order_by(Payment.created_at.desc()).offset(skip).limit(limit).all()
+    return [_serialize_admin_payment(p, admin_user.id) for p in payments]
 
 
 @router.post("/payments/{id}/verify", response_model=PaymentOut)
 def verify_payment(
     id: int,
+    payload: PaymentVerifyInput | None = Body(None),
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
+    if payload and payload.bank_statement_confirmed is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please confirm that you have checked the actual bank statement before verifying.",
+        )
+
     pay_query = db.query(Payment).filter(Payment.id == id)
     if db.bind and db.bind.dialect.name == "postgresql":
         pay_query = pay_query.with_for_update()
@@ -392,22 +447,97 @@ def verify_payment(
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
 
-    if payment.status != PaymentStatus.SUBMITTED:
+    if payment.status not in (PaymentStatus.SUBMITTED, PaymentStatus.UNDER_VERIFICATION):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot verify payment in '{payment.status.value}' state.",
         )
 
     req = payment.request
-    validate_status_transition(req.status, RequestStatus.PAID)
-    if req.price is None or payment.amount != req.price:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Payment amount does not match quoted order price.",
-        )
+    if payload and payload.actual_received_amount is not None:
+        actual_received = payload.actual_received_amount
+    elif payload and payload.received_amount is not None:
+        actual_received = payload.received_amount
+    else:
+        actual_received = payment.amount
 
-    payment.status = PaymentStatus.VERIFIED
-    payment.verified_at = _utcnow_naive()
+    raw_note = (payload.reconciliation_notes or payload.review_note) if payload else None
+    note_clean = sanitize_text(raw_note) if raw_note else None
+    bank_ref = sanitize_text(payload.bank_transaction_reference) if (payload and payload.bank_transaction_reference) else None
+    tx_date = payload.transaction_date.strip() if (payload and payload.transaction_date) else None
+    now = _utcnow_naive()
+
+    pending_tx = next(
+        (t for t in (payment.transactions or []) if t.status in ("submitted", "under_verification")),
+        None,
+    )
+    if pending_tx:
+        pending_tx.received_amount = actual_received
+        pending_tx.bank_reference = bank_ref
+        pending_tx.transaction_date = tx_date
+        pending_tx.reconciliation_notes = note_clean
+        pending_tx.verified_by = admin_user.email
+        pending_tx.verified_at = now
+        pending_tx.status = "verified" if actual_received > 0 else "rejected"
+
+    if payment.transactions:
+        total_verified = sum(t.received_amount for t in payment.transactions if t.status == "verified")
+    else:
+        total_verified = actual_received
+
+    payment.expected_amount = req.price
+    payment.received_amount = total_verified
+    payment.bank_reference = bank_ref
+    payment.transaction_date = tx_date
+    payment.reconciliation_notes = note_clean
+    payment.verified_by = admin_user.email
+
+    if req.price is None or req.price <= 0 or total_verified <= 0:
+        validate_status_transition(req.status, RequestStatus.READY)
+        payment.status = PaymentStatus.REJECTED
+        payment.rejection_reason = note_clean or "No credited amount verified in bank statement."
+        req.status = RequestStatus.READY
+        db.add(
+            AuditLog(
+                admin_email=admin_user.email,
+                request_id=req.id,
+                action="PAYMENT_ZERO_REJECTED",
+                details=f"Admin recorded ₹{actual_received} for UTR {payment.utr}. Rejected. Note: {payment.rejection_reason}",
+            )
+        )
+        if req.user:
+            email_service.notify_payment_rejected(req.user.email, req.title, req.id, payment.rejection_reason, db=db, user_id=req.user.id)
+        db.commit()
+        db.refresh(payment)
+        return _serialize_admin_payment(payment, admin_user.id)
+
+    if total_verified < req.price:
+        validate_status_transition(req.status, RequestStatus.READY)
+        shortfall = req.price - total_verified
+        payment.status = PaymentStatus.PARTIALLY_PAID
+        payment.rejection_reason = note_clean or (
+            f"Partial payment verified (₹{total_verified} of ₹{req.price}). "
+            f"Remaining ₹{shortfall} is required to unlock deliverables."
+        )
+        req.status = RequestStatus.READY
+        db.add(
+            AuditLog(
+                admin_email=admin_user.email,
+                request_id=req.id,
+                action="PAYMENT_PARTIAL_REVIEW",
+                details=f"Admin verified ₹{actual_received} (cumulative ₹{total_verified} of ₹{req.price}) for UTR {payment.utr}. Kept locked.",
+            )
+        )
+        if req.user:
+            email_service.notify_payment_rejected(req.user.email, req.title, req.id, payment.rejection_reason, db=db, user_id=req.user.id)
+        db.commit()
+        db.refresh(payment)
+        return _serialize_admin_payment(payment, admin_user.id)
+
+    validate_status_transition(req.status, RequestStatus.PAID)
+    payment.status = PaymentStatus.OVERPAYMENT if total_verified > req.price else PaymentStatus.VERIFIED
+    payment.rejection_reason = note_clean
+    payment.verified_at = now
     req.status = RequestStatus.PAID
     if not req.invoice_number:
         req.invoice_number = f"INV-{req.order_ref}"
@@ -416,25 +546,15 @@ def verify_payment(
         admin_email=admin_user.email,
         request_id=req.id,
         action="VERIFY_PAYMENT",
-        details=f"Admin verified UTR {payment.utr} for ₹{payment.amount}. Deliverables unlocked.",
+        details=f"Admin verified UTR {payment.utr} for ₹{actual_received} (cumulative ₹{total_verified}, quoted ₹{req.price}). Deliverables unlocked.",
     )
     db.add(audit)
     if req.user:
-        email_service.notify_payment_confirmed(req.user.email, req.title, req.id, payment.amount, db=db, user_id=req.user.id)
+        email_service.notify_payment_confirmed(req.user.email, req.title, req.id, total_verified, db=db, user_id=req.user.id)
     db.commit()
     db.refresh(payment)
 
-    return PaymentOut(
-        id=payment.id,
-        request_id=payment.request_id,
-        utr=payment.utr,
-        amount=payment.amount,
-        screenshot_url=_signed_screenshot_url(payment, admin_user.id),
-        status=payment.status,
-        rejection_reason=payment.rejection_reason,
-        verified_at=payment.verified_at,
-        created_at=payment.created_at,
-    )
+    return _serialize_admin_payment(payment, admin_user.id)
 
 
 @router.post("/payments/{id}/reject", response_model=PaymentOut)
@@ -451,7 +571,7 @@ def reject_payment(
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
 
-    if payment.status != PaymentStatus.SUBMITTED:
+    if payment.status not in (PaymentStatus.SUBMITTED, PaymentStatus.UNDER_VERIFICATION):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot reject payment in '{payment.status.value}' state.",
@@ -462,7 +582,17 @@ def reject_payment(
 
     rejected_utr = payment.utr
     reason_clean = sanitize_text(payload.reason) or payload.reason.strip()
-    payment.status = PaymentStatus.REJECTED
+    pending_tx = next(
+        (t for t in (payment.transactions or []) if t.status in ("submitted", "under_verification")),
+        None,
+    )
+    if pending_tx:
+        pending_tx.status = "rejected"
+        pending_tx.reconciliation_notes = reason_clean
+        pending_tx.verified_by = admin_user.email
+        pending_tx.verified_at = _utcnow_naive()
+
+    payment.status = PaymentStatus.PARTIALLY_PAID if (payment.received_amount or 0) > 0 else PaymentStatus.REJECTED
     # Free the 12-digit UTR so accidental/malicious claims cannot permanently block legitimate users
     payment.utr = f"R{payment.id:011d}"[:12]
     payment.rejection_reason = f"[UTR {rejected_utr}] {reason_clean}"
@@ -480,17 +610,7 @@ def reject_payment(
     db.commit()
     db.refresh(payment)
 
-    return PaymentOut(
-        id=payment.id,
-        request_id=payment.request_id,
-        utr=payment.utr,
-        amount=payment.amount,
-        screenshot_url=_signed_screenshot_url(payment, admin_user.id),
-        status=payment.status,
-        rejection_reason=payment.rejection_reason,
-        verified_at=payment.verified_at,
-        created_at=payment.created_at,
-    )
+    return _serialize_admin_payment(payment, admin_user.id)
 
 
 @router.get("/audit-logs", response_model=list[AuditLogOut])

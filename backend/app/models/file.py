@@ -23,6 +23,9 @@ class File(Base):
     file_kind = Column(SQLEnum(FileKind), nullable=False, index=True)
     mime_type = Column(String(100), nullable=False)
     size_bytes = Column(Integer, nullable=False)
+    document_category = Column(String(64), nullable=True)
+    version_number = Column(Integer, default=1, nullable=False)
+    validation_status = Column(String(32), default="validated", nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
     request = relationship("Request", back_populates="files")
