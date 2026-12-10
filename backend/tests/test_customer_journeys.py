@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from tests.conftest import auth_headers, make_minimal_docx_bytes, make_minimal_pdf_bytes
+from tests.razorpay_helpers import complete_razorpay_payment
 
 
 def _submit_article(client, token="token-user-a", title="Journey Article"):
@@ -225,29 +226,30 @@ def test_30_customer_and_commercial_journeys(client, monkeypatch, journey_id):
     elif journey_id == "J18_upi_payment_submission":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        p = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333444", "amount": "1000"})
-        assert p.status_code == 200 and p.json()["status"] == "submitted"
+        # Legacy manual UTR endpoint is retired (410); Razorpay create-order succeeds
+        assert client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a")).status_code == 410
+        v = complete_razorpay_payment(client, monkeypatch, rid)
+        assert v.status_code == 200 and v.json()["status"] == "verified"
 
     elif journey_id == "J19_payment_rejection_and_resubmission":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333445", "amount": "1000"}).json()["id"]
-        assert client.post(f"/api/v1/admin/payments/{pid}/reject", headers=auth_headers("token-admin"), json={"reason": "UTR mismatch"}).status_code == 200
-        assert client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333446", "amount": "1000"}).status_code == 200
+        # Underpaid ₹1 Razorpay attempt rejected (400), deliverables stay locked (403)
+        bad = complete_razorpay_payment(client, monkeypatch, rid, amount_paise=100, payment_id="pay_j19_short")
+        assert bad.status_code == 400
+        assert client.get(f"/api/v1/requests/{rid}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
 
     elif journey_id == "J20_payment_confirmation_and_invoice_receipt":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333447", "amount": "1000"}).json()["id"]
-        assert client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin")).status_code == 200
+        assert complete_razorpay_payment(client, monkeypatch, rid).status_code == 200
         rec = client.get(f"/api/v1/requests/{rid}/receipt", headers=auth_headers("token-user-a"))
-        assert rec.status_code == 200 and rec.json()["invoice_number"].startswith("INV-MRG-")
+        assert rec.status_code == 200 and rec.json()["invoice_number"].startswith("RCPT-MRG-")
 
     elif journey_id == "J21_deliverable_download_after_payment":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333448", "amount": "1000"}).json()["id"]
-        client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin"))
+        assert complete_razorpay_payment(client, monkeypatch, rid).status_code == 200
         delivs = client.get(f"/api/v1/requests/{rid}/deliverables", headers=auth_headers("token-user-a")).json()["deliverables"]
         assert len(delivs) == 2
         assert client.get(delivs[0]["download_url"]).status_code == 200
@@ -255,8 +257,7 @@ def test_30_customer_and_commercial_journeys(client, monkeypatch, journey_id):
     elif journey_id == "J22_revision_request_lifecycle":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333449", "amount": "1000"}).json()["id"]
-        client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin"))
+        assert complete_razorpay_payment(client, monkeypatch, rid).status_code == 200
         rev = client.post(f"/api/v1/requests/{rid}/revision", headers=auth_headers("token-user-a"), json={"notes": "Please refine Table 2."})
         assert rev.status_code == 200 and rev.json()["status"] == "revision_requested"
 
@@ -268,8 +269,7 @@ def test_30_customer_and_commercial_journeys(client, monkeypatch, journey_id):
     elif journey_id == "J24_order_completion_and_feedback_survey":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333450", "amount": "1000"}).json()["id"]
-        client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin"))
+        assert complete_razorpay_payment(client, monkeypatch, rid).status_code == 200
         assert client.post(f"/api/v1/requests/{rid}/complete", headers=auth_headers("token-user-a")).json()["status"] == "completed"
         fb = client.post("/api/v1/feedback", headers=auth_headers("token-user-a"), json={"request_id": rid, "rating": 5, "comment": "Very thorough review", "marketing_consent": True})
         assert fb.status_code == 201
@@ -277,8 +277,7 @@ def test_30_customer_and_commercial_journeys(client, monkeypatch, journey_id):
     elif journey_id == "J25_refund_handling_and_finance_net":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333451", "amount": "1000"}).json()["id"]
-        client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin"))
+        assert complete_razorpay_payment(client, monkeypatch, rid).status_code == 200
         ref = client.post(f"/api/v1/admin/requests/{rid}/refund", headers=auth_headers("token-admin"), json={"amount": 1000, "reason": "Duplicate order"})
         assert ref.status_code == 200 and ref.json()["status"] == "refunded"
         fin = client.get("/api/v1/admin/finance/summary", headers=auth_headers("token-admin")).json()
@@ -287,8 +286,7 @@ def test_30_customer_and_commercial_journeys(client, monkeypatch, journey_id):
     elif journey_id == "J26_expenses_and_profit_calculation":
         rid = _submit_article(client).json()["id"]
         _advance_to_ready(client, rid)
-        pid = client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a"), data={"request_id": rid, "utr": "111222333452", "amount": "1000"}).json()["id"]
-        client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin"))
+        assert complete_razorpay_payment(client, monkeypatch, rid).status_code == 200
         client.post("/api/v1/admin/finance/expenses", headers=auth_headers("token-admin"), json={"description": "Hosting", "category": "infra", "amount": 300, "expense_date": "2026-12-06"})
         fin = client.get("/api/v1/admin/finance/summary", headers=auth_headers("token-admin")).json()
         assert fin["gross_revenue"] == 1000 and fin["estimated_profit"] == 700

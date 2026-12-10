@@ -131,24 +131,24 @@ export const DOC_MODULES = [
     adminOnly: false,
     articles: [
       {
-        id: 'upi-utr-verification',
-        title: 'UPI Payments, UTR Claims & Verification',
-        summary: 'Paying editorial fees via UPI, submitting a 12-digit UTR, coupons, and receipts.',
+        id: 'razorpay-checkout',
+        title: 'Razorpay Checkout & Automatic Verification',
+        summary: 'Paying editorial fees securely via Razorpay Standard Checkout, coupons, and automatic receipts.',
         sections: [
           {
             id: 'viewing-fees',
-            heading: 'Viewing Editorial Fees & UPI Instructions',
-            body: 'When an order reaches ready status, the Payment panel shows the payable INR amount, Marginly UPI ID, and QR code. Apply any eligible coupon code before submitting payment.',
+            heading: 'Viewing Editorial Fees & Payable Summary',
+            body: 'When an order reaches ready status, the Payment card shows the original quotation, any applied coupon discount, previously verified amounts, and the total payable INR amount.',
           },
           {
-            id: 'utr-claim',
-            heading: 'Submitting a 12-Digit UTR (Claim Only)',
-            body: 'Pay the exact amount via UPI and enter the 12-digit numeric UTR reference (with optional screenshot) in the Payment form. Submitting a UTR records a payment claim (payment_submitted) and does NOT automatically confirm payment or unlock deliverables.',
+            id: 'checkout-flow',
+            heading: 'Paying via Razorpay Standard Checkout',
+            body: 'Click Pay Securely to launch Razorpay Standard Checkout with a backend-created order ID. You can pay using UPI, Credit/Debit Cards, or NetBanking supported by your merchant configuration.',
           },
           {
             id: 'verification-rejection',
-            heading: 'Verification, Rejection & Receipts',
-            body: 'An administrator reconciles the UTR against actual received bank transactions. Verified payments transition the order to paid and generate an invoice receipt (/api/v1/requests/{id}/receipt). Rejected claims return to ready with a reason so you can submit a corrected UTR.',
+            heading: 'Automatic Verification, Webhooks & Receipts',
+            body: 'After checkout completes, Marginly verifies the Razorpay HMAC-SHA256 signature and confirms the captured gross amount directly with Razorpay APIs and webhooks before unlocking deliverables and issuing a payment receipt.',
           },
           {
             id: 'coupons-referrals',
@@ -297,13 +297,13 @@ export const DOC_MODULES = [
           },
           {
             id: 'reconciliation-refunds',
-            heading: 'Payment Reconciliation & Refund Management',
-            body: 'Verify submitted UTR claims in the Payments tab only after confirming receipt in bank records. Verifying unlocks deliverables and generates an invoice number; rejecting returns the order to ready. Refunds are processed via /api/v1/admin/requests/{id}/refund.',
+            heading: 'Payment Management & Refund Processing',
+            body: 'Monitor Razorpay payments, refresh gateway status, or issue confirmed Razorpay refunds in the Payment Management tab.',
           },
           {
             id: 'tickets-finance-settings',
             heading: 'Support Tickets, Finance, Analytics & Settings',
-            body: 'Reply to customer support tickets on /help (Administrator Support Queue) or /admin, monitor revenue/expenses/CSV exports, and configure UPI ID, QR code, and quote expiry days in Admin Settings.',
+            body: 'Reply to customer support tickets on /help (Administrator Support Queue) or /admin, monitor revenue/expenses/CSV exports, and configure quote expiry days in Admin Settings.',
           },
         ],
       },

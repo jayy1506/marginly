@@ -1,5 +1,6 @@
 from app.services.storage import storage_service
 from tests.conftest import auth_headers, make_minimal_docx_bytes, make_minimal_pdf_bytes
+from tests.razorpay_helpers import complete_razorpay_payment
 
 
 def test_file_upload_rejects_spoofed_and_malicious_files(client):
@@ -235,7 +236,7 @@ def test_partial_payment_amount_locks_deliverable_downloads(client):
     assert client.get(f"/api/v1/files/download/{pdf_file_id}?token={tok}").status_code == 403
 
 
-def test_one_rupee_utr_submission_shows_received_amount_and_admin_review_while_locked(client):
+def test_one_rupee_utr_submission_shows_received_amount_and_admin_review_while_locked(client, monkeypatch):
     res = client.post(
         "/api/v1/requests/article",
         headers=auth_headers("token-user-a"),
@@ -267,33 +268,10 @@ def test_one_rupee_utr_submission_shows_received_amount_and_admin_review_while_l
         == 200
     )
 
-    # Customer submits ₹1 UTR on a ₹1000 order
-    sub = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": str(req_id), "utr": "112233445566", "amount": "1"},
-    )
-    assert sub.status_code == 200
-    assert sub.json()["amount"] == 1
-    assert sub.json()["status"] == "submitted"
-
-    # Admin sees amount=1 and expected_amount=1000, and records ₹1 received with a review note
-    q = client.get("/api/v1/admin/payments", headers=auth_headers("token-admin")).json()
-    pay_row = next(p for p in q if p["request_id"] == req_id)
-    assert pay_row["amount"] == 1
-    assert pay_row["expected_amount"] == 1000
-
-    ver = client.post(
-        f"/api/v1/admin/payments/{pay_row['id']}/verify",
-        headers=auth_headers("token-admin"),
-        json={"received_amount": 1, "review_note": "Received only ₹1 out of ₹1000. Please pay remaining ₹999."},
-    )
-    assert ver.status_code == 200
-    assert ver.json()["status"] == "partially_paid"
-    assert "Received only" in ver.json()["rejection_reason"]
-
-    # Deliverables MUST remain locked (403) and customer sees admin review note
+    # Customer attempts ₹1 Razorpay payment on a ₹1000 order -> rejected & deliverables stay LOCKED (403)
+    ver = complete_razorpay_payment(client, monkeypatch, req_id, amount_paise=100, payment_id="pay_one_rupee_sec")
+    assert ver.status_code == 400
     assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
     pinfo = client.get(f"/api/v1/payments/info/{req_id}", headers=auth_headers("token-user-a")).json()
-    assert pinfo["last_payment_amount"] == 1
-    assert "Received only" in pinfo["last_review_note"]
+    assert pinfo["verified_amount"] == 1
+    assert pinfo["outstanding_balance"] == 999

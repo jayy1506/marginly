@@ -23,7 +23,7 @@ from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
 from app.models.user import User, UserRole
 from app.models.workspace import ManuscriptRevision
-from app.routers.payments import _build_upi_uri, _serialize_payment
+from app.routers.payments import _serialize_payment
 from app.routers.requests import serialize_request
 from app.schemas.request import EditorialWorkspaceUpdate, RevisionCreateInput, RevisionUpdateInput
 from app.services.storage import storage_service
@@ -435,16 +435,13 @@ def get_workspace_payments(
     admin_user: User = Depends(require_admin),
 ):
     req = _get_customer_request(db, customer_id, request_id)
-    upi_setting = db.query(SystemSetting).filter(SystemSetting.key == "upi_id").first()
-    upi_id = upi_setting.value if upi_setting else settings.DEFAULT_UPI_ID
-
     payable = req.price or 0
     discount = req.discount_amount or 0
     original_quoted = payable + discount
     payment = req.payment
     received = 0
     if payment:
-        received = payment.received_amount or 0
+        received = (getattr(payment, "captured_amount_paise", 0) or 0) // 100 or (payment.received_amount or 0)
         if received == 0 and payment.status in (PaymentStatus.VERIFIED, PaymentStatus.OVERPAYMENT):
             received = payment.amount
 
@@ -453,6 +450,12 @@ def get_workspace_payments(
 
     return {
         "order_ref": req.order_ref,
+        "payment_provider": getattr(payment, "payment_provider", "razorpay") if payment else "razorpay",
+        "is_legacy": bool(getattr(payment, "is_legacy", False)) if payment else False,
+        "razorpay_order_id": getattr(payment, "razorpay_order_id", None) if payment else None,
+        "razorpay_payment_id": getattr(payment, "razorpay_payment_id", None) if payment else None,
+        "payment_method": getattr(payment, "payment_method", None) if payment else None,
+        "payment_environment": getattr(payment, "payment_environment", settings.RAZORPAY_MODE) if payment else settings.RAZORPAY_MODE,
         "original_quoted_amount": original_quoted,
         "discount_amount": discount,
         "coupon_code": req.coupon_code,
@@ -461,11 +464,10 @@ def get_workspace_payments(
         "outstanding_balance": outstanding,
         "overpayment_amount": overpayment,
         "payment_status": payment.status.value if payment else "unpaid",
+        "receipt_number": getattr(payment, "receipt_number", None) if payment else None,
         "invoice_number": req.invoice_number,
         "refund_amount": req.refund_amount,
         "refund_reason": req.refund_reason,
-        "upi_id": upi_id,
-        "upi_uri": _build_upi_uri(upi_id, outstanding if outstanding > 0 else payable, req.order_ref),
         "payment": _serialize_payment(payment, req, admin_user.id) if payment else None,
     }
 

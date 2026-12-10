@@ -4,7 +4,7 @@ export const HELP_CATEGORIES = [
   { id: 'submission', label: 'Manuscript submission' },
   { id: 'services', label: 'Editorial services' },
   { id: 'files', label: 'Upload and download issues' },
-  { id: 'payments', label: 'Payments and UTR verification' },
+  { id: 'payments', label: 'Payments & Razorpay Checkout' },
   { id: 'refunds', label: 'Refunds and cancellations' },
   { id: 'tools', label: 'Academic tools' },
   { id: 'technical', label: 'Technical issues' },
@@ -54,25 +54,25 @@ export const HELP_FAQS = [
       'When your manuscript transitions to Ready (ready), open the request detail page and click the preview link. Marginly serves a server-generated, watermarked first-page PDF preview with sensitive metadata stripped so you can inspect formatting before paying.',
   },
   {
-    id: 'upi-payment',
+    id: 'razorpay-payment',
     category: 'payments',
-    question: 'How do I make a UPI payment?',
+    question: 'How do I pay for my manuscript?',
     answer:
-      'When your request reaches Ready status, the Payment section displays the exact payable INR amount, the Marginly UPI ID, and the payment QR code. Scan the QR code or pay the exact amount using any UPI app, and note the 12-digit numeric UTR reference.',
+      'When your request reaches Ready status, the Payment card displays your quotation, any discount, and the total payable INR amount. Click Pay Securely to pay online via Razorpay Standard Checkout using UPI, Credit/Debit Cards, or NetBanking.',
   },
   {
-    id: 'submit-utr',
+    id: 'payment-recovery',
     category: 'payments',
-    question: 'How do I submit a UTR?',
+    question: 'What if I close the browser after paying?',
     answer:
-      'On the request detail page under Payment, enter your 12-digit numeric UTR transaction reference, confirm the amount paid, optionally attach a payment screenshot, and click Submit Payment Verification. Submitting a UTR records a payment claim and transitions the order to payment_submitted.',
+      'Razorpay sends verified payment.captured and order.paid webhooks to Marginly, and you can also click Check Payment Status on your request page to sync the latest status from Razorpay.',
   },
   {
     id: 'payment-verification',
     category: 'payments',
     question: 'How does payment verification work?',
     answer:
-      'Submitting a UTR does not automatically confirm payment or unlock files. An administrator reconciles the submitted UTR and amount against actual received bank transactions. Once verified, your order moves to paid and full deliverables unlock; if rejected, you receive the rejection reason and can resubmit a valid UTR.',
+      'Marginly automatically verifies the Razorpay HMAC-SHA256 signature and queries Razorpay APIs to confirm the payment is captured for the full required amount before unlocking deliverables and generating your receipt.',
   },
   {
     id: 'download-deliverables',
@@ -128,7 +128,7 @@ export const HELP_FAQS = [
 export const TICKET_CATEGORIES = [
   'Account & Authentication',
   'Manuscript Submission',
-  'Payments & UTR Verification',
+  'Payments & Razorpay Checkout',
   'Upload / Download Issue',
   'Editorial Service / Revision',
   'Technical Issue',

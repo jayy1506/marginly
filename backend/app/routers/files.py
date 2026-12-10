@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db
+from app.core.payment_auth import verify_deliverable_payment_access
 from app.models.file import File as FileModel
 from app.models.file import FileKind
-from app.models.payment import PaymentStatus
-from app.models.request import Request, RequestStatus
+from app.models.request import Request
 from app.models.user import User, UserRole
 from app.services.storage import storage_service
 
@@ -53,22 +53,7 @@ def download_file(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
 
         if file_record.file_kind in (FileKind.DELIVERABLE_PDF, FileKind.DELIVERABLE_DOCX):
-            if req.status not in (RequestStatus.PAID, RequestStatus.DELIVERED, RequestStatus.COMPLETED):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Deliverables are locked until payment is verified.",
-                )
-            if not req.payment or req.payment.status not in (PaymentStatus.VERIFIED, PaymentStatus.OVERPAYMENT):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Deliverables are locked until payment is verified.",
-                )
-            verified_total = req.payment.received_amount if req.payment.received_amount else req.payment.amount
-            if not req.price or req.price <= 0 or verified_total < req.price:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Deliverables are locked until full payment for the quoted amount is verified.",
-                )
+            verify_deliverable_payment_access(req)
 
     return storage_service.serve_file_response(
         stored_path=file_record.stored_path,

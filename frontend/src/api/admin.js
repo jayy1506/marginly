@@ -24,21 +24,14 @@ export const adminApi = {
       : (paramsOrStatus || {});
     return (await api.get('/admin/payments', { params })).data;
   },
-  verifyPayment: async (id, data = {}) => (await api.post(`/admin/payments/${id}/verify`, data)).data,
-  rejectPayment: async (id, reason) => (await api.post(`/admin/payments/${id}/reject`, { reason })).data,
+  getPaymentSummary: async () => (await api.get('/admin/payments/summary')).data,
+  refreshPaymentStatus: async (id) => (await api.post(`/admin/payments/${id}/refresh`)).data,
+  refundPayment: async (id, data) => (await api.post(`/admin/payments/${id}/refund`, data)).data,
+  reconcileLegacyPayment: async (id, data) => (await api.post(`/admin/payments/${id}/reconcile-legacy`, data)).data,
 
   getAuditLogs: async () => (await api.get('/admin/audit-logs')).data,
   getSettings: async () => (await api.get('/admin/settings')).data,
   updateSettings: async (data) => (await api.put('/admin/settings', data)).data,
-  uploadQr: async (formData, { onUploadProgress, signal } = {}) =>
-    (
-      await api.post('/admin/settings/qr-upload', formData, {
-        headers: { 'Content-Type': undefined },
-        timeout: API_TIMEOUTS.UPLOAD,
-        onUploadProgress,
-        signal,
-      })
-    ).data,
 
   // Customer CRM & Individual Manuscript Workspace
   getCustomers: async (params = {}) => (await api.get('/admin/customers', { params })).data,

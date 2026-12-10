@@ -1,29 +1,29 @@
 {
-  "timestamp": "2026-12-09T15:40:45Z",
+  "timestamp": "2026-12-10T11:47:28Z",
   "stages": [
     {
       "name": "validate_environment",
       "status": "PASSED",
       "returncode": 0,
-      "duration_sec": 0.42
+      "duration_sec": 0.57
     },
     {
       "name": "backend_pytest",
       "status": "PASSED",
       "returncode": 0,
-      "duration_sec": 51.99
+      "duration_sec": 53.68
     },
     {
       "name": "frontend_vitest",
       "status": "PASSED",
       "returncode": 0,
-      "duration_sec": 29.99
+      "duration_sec": 23.19
     },
     {
       "name": "frontend_build",
       "status": "PASSED",
       "returncode": 0,
-      "duration_sec": 20.86
+      "duration_sec": 13.89
     }
   ],
   "all_passed": true

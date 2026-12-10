@@ -788,8 +788,14 @@ export const AdminManuscriptWorkspace = () => {
                 </div>
               </div>
               <div className="text-xs text-slate-600 space-y-1">
-                <p>UPI URI: <code className="bg-slate-100 px-2 py-0.5 rounded">{paymentsData.upi_uri}</code></p>
-                <p>Invoice Number: <strong>{paymentsData.invoice_number || 'Not Issued Yet'}</strong></p>
+                <p>Provider: <strong className="uppercase">{paymentsData.payment_provider || 'razorpay'}</strong> ({paymentsData.payment_environment || 'test'})</p>
+                {paymentsData.razorpay_order_id && (
+                  <p>Razorpay Order ID: <code className="bg-slate-100 px-2 py-0.5 rounded">{paymentsData.razorpay_order_id}</code></p>
+                )}
+                {paymentsData.razorpay_payment_id && (
+                  <p>Razorpay Payment ID: <code className="bg-slate-100 px-2 py-0.5 rounded">{paymentsData.razorpay_payment_id}</code></p>
+                )}
+                <p>Receipt Number: <strong>{paymentsData.receipt_number || paymentsData.invoice_number || 'Not Issued Yet'}</strong></p>
                 {paymentsData.refund_amount > 0 && (
                   <p className="text-red-700 font-semibold">Refunded: ₹{paymentsData.refund_amount} ({paymentsData.refund_reason || 'No reason'})</p>
                 )}

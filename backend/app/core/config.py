@@ -36,9 +36,14 @@ class Settings(BaseSettings):
     FIREBASE_API_KEY: str = os.getenv("FIREBASE_API_KEY", "")
     FIREBASE_SERVICE_ACCOUNT_JSON: str | None = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", None)
 
-    # Payments & UPI
-    DEFAULT_UPI_ID: str = os.getenv("DEFAULT_UPI_ID", "8085412805-2@ybl")
+    # Payments & Razorpay
+    PAYMENT_PROVIDER: str = os.getenv("PAYMENT_PROVIDER", "razorpay")
+    RAZORPAY_MODE: str = os.getenv("RAZORPAY_MODE", "test")
     READY_REQUEST_EXPIRY_DAYS: int = int(os.getenv("READY_REQUEST_EXPIRY_DAYS", "7"))
+    RAZORPAY_KEY_ID: str = os.getenv("RAZORPAY_KEY_ID", "")
+    RAZORPAY_KEY_SECRET: str = os.getenv("RAZORPAY_KEY_SECRET", "")
+    RAZORPAY_WEBHOOK_SECRET: str = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+    DEFAULT_UPI_ID: str = os.getenv("DEFAULT_UPI_ID", "")  # Legacy setting retained for historical compatibility only
 
     # File Storage & Limits (MongoDB GridFS in production; local allowed in dev/test)
     STORAGE_TYPE: str = os.getenv("STORAGE_TYPE", "mongodb")  # "mongodb" or "local"

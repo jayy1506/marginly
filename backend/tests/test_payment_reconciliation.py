@@ -7,6 +7,7 @@ from app.core import deps
 from app.main import app
 from app.models.payment import Payment, PaymentStatus
 from tests.conftest import auth_headers, make_minimal_docx_bytes, make_minimal_pdf_bytes
+from tests.razorpay_helpers import complete_razorpay_payment
 
 
 def _prepare_ready_article(client, title="Reconciliation Test Paper"):
@@ -38,183 +39,42 @@ def _prepare_ready_article(client, title="Reconciliation Test Paper"):
     return req_id
 
 
-def test_dynamic_upi_uri_partial_payments_and_bank_confirmation(client):
+def test_razorpay_info_partial_overpayment_and_legacy_reconcile(client, monkeypatch):
     req_id = _prepare_ready_article(client)
-
     info = client.get(f"/api/v1/payments/info/{req_id}", headers=auth_headers("token-user-a"))
     assert info.status_code == 200
     data = info.json()
+    assert data["payment_provider"] == "razorpay"
     assert data["payable_amount"] == 1000
-    assert data["outstanding_balance"] == 1000
-    assert "upi://pay?" in data["upi_uri"]
-    assert "am=1000" in data["upi_uri"]
-    assert data["order_ref"] in data["upi_uri"]
+    assert "upi_id" not in data
 
-    # Incorrect UTR (< 12 digits), invalid negative amount, unauthorized verify, cross-account access
-    bad_utr = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "12345", "amount": "500"},
-    )
-    assert bad_utr.status_code == 422
-
-    assert (
-        client.get(f"/api/v1/payments/info/{req_id}", headers=auth_headers("token-user-b")).status_code
-        == 404
-    )
-
-    # First partial payment (₹500)
-    p1 = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "555566667771", "amount": "500", "payment_date": "2026-12-09"},
-    )
-    assert p1.status_code == 200
-    payment_id = p1.json()["id"]
-
-    # Bank confirmation flag must be True
-    unconfirmed = client.post(
-        f"/api/v1/admin/payments/{payment_id}/verify",
-        headers=auth_headers("token-admin"),
-        json={"actual_received_amount": 500, "bank_statement_confirmed": False},
-    )
-    assert unconfirmed.status_code == 400
-
-    assert (
-        client.post(
-            f"/api/v1/admin/payments/{payment_id}/verify",
-            headers=auth_headers("token-user-a"),
-            json={"actual_received_amount": 500, "bank_statement_confirmed": True},
-        ).status_code
-        in (403, 404)
-    )
-
-    assert (
-        client.post(
-            f"/api/v1/admin/payments/{payment_id}/verify",
-            headers=auth_headers("token-admin"),
-            json={"actual_received_amount": -10, "bank_statement_confirmed": True},
-        ).status_code
-        == 422
-    )
-
-    # Verify ₹500 -> partially_paid, deliverables stay locked (403)
-    v1 = client.post(
-        f"/api/v1/admin/payments/{payment_id}/verify",
-        headers=auth_headers("token-admin"),
-        json={
-            "actual_received_amount": 500,
-            "bank_transaction_reference": "HDFC/UPI/001",
-            "transaction_date": "2026-12-09",
-            "reconciliation_notes": "First installment received",
-            "bank_statement_confirmed": True,
-        },
-    )
-    assert v1.status_code == 200
-    assert v1.json()["status"] == "partially_paid"
-    assert v1.json()["received_amount"] == 500
-    assert v1.json()["outstanding_balance"] == 500
+    # Shortfall (₹500) keeps deliverables locked (403)
+    r_half = complete_razorpay_payment(client, monkeypatch, req_id, amount_paise=50000, payment_id="pay_half_1")
+    assert r_half.status_code == 400
     assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
 
-    # Payment info reflects remaining ₹500
-    info2 = client.get(f"/api/v1/payments/info/{req_id}", headers=auth_headers("token-user-a")).json()
-    assert info2["verified_amount"] == 500
-    assert info2["outstanding_balance"] == 500
-    assert "am=500" in info2["upi_uri"]
-    assert len(info2["transactions"]) == 1
-
-    # Second partial payment (₹500) -> cumulative ₹1000 -> verified & unlocked
-    p2 = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "555566667772", "amount": "500"},
-    )
-    assert p2.status_code == 200
-    v2 = client.post(
-        f"/api/v1/admin/payments/{payment_id}/verify",
-        headers=auth_headers("token-admin"),
-        json={"actual_received_amount": 500, "bank_statement_confirmed": True},
-    )
-    assert v2.status_code == 200
-    assert v2.json()["status"] == "verified"
-    assert v2.json()["received_amount"] == 1000
-    assert v2.json()["outstanding_balance"] == 0
-    assert len(v2.json()["transactions"]) == 2
+    # Remaining ₹500 -> verified & unlocked
+    r_rest = complete_razorpay_payment(client, monkeypatch, req_id, amount_paise=50000, payment_id="pay_half_2")
+    assert r_rest.status_code == 200
+    assert r_rest.json()["status"] == "verified"
     assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 200
 
-    # Concurrent / duplicate verification rejected (400) without duplicate receipt
-    dup_v = client.post(
-        f"/api/v1/admin/payments/{payment_id}/verify",
+    # Admin reconcile-legacy cannot be used on Razorpay orders
+    pay_id = r_rest.json()["id"]
+    bad_leg = client.post(
+        f"/api/v1/admin/payments/{pay_id}/reconcile-legacy",
         headers=auth_headers("token-admin"),
-        json={"actual_received_amount": 500, "bank_statement_confirmed": True},
+        json={"reconciliation_notes": "Attempted override", "mark_resolved": True},
     )
-    assert dup_v.status_code == 400
+    assert bad_leg.status_code == 400
 
 
-def test_shortfall_overpayment_and_admin_queue_search(client):
-    req_short = _prepare_ready_article(client, title="Shortfall Paper")
-    p_short = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_short, "utr": "777788889991", "amount": "100"},
-    )
-    assert p_short.status_code == 200
-    v_short = client.post(
-        f"/api/v1/admin/payments/{p_short.json()['id']}/verify",
-        headers=auth_headers("token-admin"),
-        json={"actual_received_amount": 100, "bank_statement_confirmed": True},
-    )
-    assert v_short.status_code == 200
-    assert v_short.json()["status"] == "partially_paid"
-    assert client.get(f"/api/v1/requests/{req_short}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
-
-    # Overpayment (₹1200 on ₹1000 order)
-    req_over = _prepare_ready_article(client, title="Overpayment Paper")
-    p_over = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_over, "utr": "777788889992", "amount": "1200"},
-    )
-    assert p_over.status_code == 200
-    v_over = client.post(
-        f"/api/v1/admin/payments/{p_over.json()['id']}/verify",
-        headers=auth_headers("token-admin"),
-        json={"actual_received_amount": 1200, "bank_statement_confirmed": True},
-    )
-    assert v_over.status_code == 200
-    assert v_over.json()["status"] == "overpayment"
-    assert v_over.json()["overpayment_amount"] == 200
-    assert client.get(f"/api/v1/requests/{req_over}/deliverables", headers=auth_headers("token-user-a")).status_code == 200
-
-    # Admin payment queue search by UTR
-    q_res = client.get(
-        "/api/v1/admin/payments",
-        params={"search": "777788889992"},
-        headers=auth_headers("token-admin"),
-    )
-    assert q_res.status_code == 200
-    items = q_res.json()
-    assert len(items) == 1
-    assert items[0]["utr"] == "777788889992"
-    assert items[0]["customer_email"] is not None
-
-
-def test_refunded_payment_blocks_deliverable_download(client):
+def test_refunded_payment_blocks_deliverable_download(client, monkeypatch):
     req_id = _prepare_ready_article(client, title="Refunded Paper")
-    p = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "888899990001", "amount": "1000"},
-    )
-    assert p.status_code == 200
-    assert client.post(
-        f"/api/v1/admin/payments/{p.json()['id']}/verify",
-        headers=auth_headers("token-admin"),
-        json={"actual_received_amount": 1000, "bank_statement_confirmed": True},
-    ).status_code == 200
+    ok = complete_razorpay_payment(client, monkeypatch, req_id, payment_id="pay_ref_1")
+    assert ok.status_code == 200
     assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 200
 
-    # Mark payment refunded in DB and confirm deliverables lock immediately
     db_gen = app.dependency_overrides[deps.get_db]()
     db = next(db_gen)
     try:

@@ -1,7 +1,8 @@
 from tests.conftest import auth_headers, make_minimal_docx_bytes, make_minimal_pdf_bytes
+from tests.razorpay_helpers import complete_razorpay_payment
 
 
-def test_full_e2e_customer_journey_and_state_machine(client):
+def test_full_e2e_customer_journey_and_state_machine(client, monkeypatch):
     # 1. User A submits an Article (fixed ₹1,000, 1-day deadline)
     create_res = client.post(
         "/api/v1/requests/article",
@@ -69,52 +70,26 @@ def test_full_e2e_customer_journey_and_state_machine(client):
     locked_deliv = client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a"))
     assert locked_deliv.status_code == 403
 
-    # 7. Partial amount submitted -> recorded for admin review, deliverables remain LOCKED, admin flags shortfall
-    partial_amt = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "123456789011", "amount": "500"},
-    )
-    assert partial_amt.status_code == 200
-    assert partial_amt.json()["amount"] == 500
-    assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
-    shortfall_res = client.post(
-        f"/api/v1/admin/payments/{partial_amt.json()['id']}/verify",
-        headers=auth_headers("token-admin"),
-        json={"received_amount": 500, "review_note": "Short by ₹500"},
-    )
-    assert shortfall_res.status_code == 200
-    assert shortfall_res.json()["status"] == "partially_paid"
-    assert shortfall_res.json()["received_amount"] == 500
+    # 7. Partial amount (₹500) -> deliverables remain LOCKED (403)
+    partial = complete_razorpay_payment(client, monkeypatch, req_id, amount_paise=50000, payment_id="pay_e2e_500")
+    assert partial.status_code == 400
     assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
 
-    # 8. User A submits remaining ₹500 12-digit UTR
-    utr_res = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": req_id, "utr": "123456789012", "amount": "500"},
-    )
-    assert utr_res.status_code == 200
-    payment_id = utr_res.json()["id"]
-    assert utr_res.json()["status"] == "submitted"
-
-    # 9. Deliverables still locked until admin verifies payment!
-    assert client.get(f"/api/v1/requests/{req_id}/deliverables", headers=auth_headers("token-user-a")).status_code == 403
-
-    # 10. Admin verifies payment -> PAID
-    verify_res = client.post(f"/api/v1/admin/payments/{payment_id}/verify", headers=auth_headers("token-admin"))
+    # 8. Remaining ₹500 via Razorpay -> cumulative ₹1000 -> verified & PAID
+    verify_res = complete_razorpay_payment(client, monkeypatch, req_id, amount_paise=50000, payment_id="pay_e2e_500_2")
     assert verify_res.status_code == 200
     assert verify_res.json()["status"] == "verified"
+    payment_id = verify_res.json()["id"]
 
-    # Re-verifying or rejecting an already verified payment fails
-    assert client.post(f"/api/v1/admin/payments/{payment_id}/verify", headers=auth_headers("token-admin")).status_code == 400
+    # Legacy manual verify/reject endpoints remain retired (410)
+    assert client.post(f"/api/v1/admin/payments/{payment_id}/verify", headers=auth_headers("token-admin")).status_code == 410
     assert (
         client.post(
             f"/api/v1/admin/payments/{payment_id}/reject",
             headers=auth_headers("token-admin"),
-            json={"reason": "Too late to reject"},
+            json={"reason": "Retired"},
         ).status_code
-        == 400
+        == 410
     )
 
     # 11. User A fetches signed deliverable URLs and downloads both files
@@ -137,69 +112,7 @@ def test_full_e2e_customer_journey_and_state_machine(client):
     assert admin_comm.json()["is_staff"] is True
 
 
-def test_duplicate_utr_blocked_and_rejected_utr_reusable(client):
-    r1 = client.post(
-        "/api/v1/requests/article",
-        headers=auth_headers("token-user-a"),
-        json={
-            "title": "Paper One",
-            "original_work_confirmed": True,
-            "word_count": 2000,
-            "research_area": "CS",
-            "target_journal_or_audience": "IEEE",
-            "citation_style": "IEEE",
-        },
-    ).json()["id"]
-    r2 = client.post(
-        "/api/v1/requests/article",
-        headers=auth_headers("token-user-b"),
-        json={
-            "title": "Paper Two",
-            "original_work_confirmed": True,
-            "word_count": 2000,
-            "research_area": "CS",
-            "target_journal_or_audience": "IEEE",
-            "citation_style": "IEEE",
-        },
-    ).json()["id"]
-
-    for rid in (r1, r2):
-        client.post(f"/api/v1/admin/requests/{rid}/approve", headers=auth_headers("token-admin"))
-        client.post(f"/api/v1/admin/requests/{rid}/in-progress", headers=auth_headers("token-admin"))
-        client.post(
-            f"/api/v1/admin/requests/{rid}/deliverables",
-            headers=auth_headers("token-admin"),
-            files={
-                "pdf_file": ("f.pdf", make_minimal_pdf_bytes(), "application/pdf"),
-                "docx_file": ("f.docx", make_minimal_docx_bytes(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-            },
-        )
-
-    p1 = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-a"),
-        data={"request_id": r1, "utr": "999888777666", "amount": "1000"},
-    )
-    assert p1.status_code == 200
-
-    # User B cannot submit same active UTR
-    p2 = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-b"),
-        data={"request_id": r2, "utr": "999888777666", "amount": "1000"},
-    )
-    assert p2.status_code == 400
-
-    # Admin rejects User A's UTR -> User B can now submit that UTR if needed
-    rej = client.post(
-        f"/api/v1/admin/payments/{p1.json()['id']}/reject",
-        headers=auth_headers("token-admin"),
-        json={"reason": "Typo in UTR"},
-    )
-    assert rej.status_code == 200
-    p2_retry = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-b"),
-        data={"request_id": r2, "utr": "999888777666", "amount": "1000"},
-    )
-    assert p2_retry.status_code == 200
+def test_legacy_utr_endpoints_retired(client):
+    assert client.post("/api/v1/payments/submit-utr", headers=auth_headers("token-user-a")).status_code == 410
+    assert client.post("/api/v1/admin/payments/1/verify", headers=auth_headers("token-admin")).status_code == 410
+    assert client.post("/api/v1/admin/settings/qr-upload", headers=auth_headers("token-admin")).status_code == 410

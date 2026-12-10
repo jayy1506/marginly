@@ -9,17 +9,28 @@ vi.mock('./api/admin', () => ({
   adminApi: {
     getRequests: vi.fn(),
     getPayments: vi.fn(),
-    verifyPayment: vi.fn(),
-    rejectPayment: vi.fn(),
+    getPaymentSummary: vi.fn(),
+    refreshPaymentStatus: vi.fn(),
+    refundPayment: vi.fn(),
     getAuditLogs: vi.fn(),
     getSettings: vi.fn(),
   },
 }));
 
-describe('AdminDashboard Payment Reconciliation', () => {
+describe('AdminDashboard Payment Management (Razorpay)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adminApi.getRequests.mockResolvedValue([]);
+    adminApi.getPaymentSummary.mockResolvedValue({
+      total_captured_paise: 100000,
+      successful_count: 1,
+      pending_count: 0,
+      failed_count: 0,
+      refunded_paise: 0,
+      gateway_charges_paise: 236,
+      net_settlement_paise: 99764,
+      outstanding_paise: 0,
+    });
   });
 
   afterEach(() => {
@@ -37,7 +48,7 @@ describe('AdminDashboard Payment Reconciliation', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByText('UTR Payment Reconciliation'));
+    fireEvent.click(screen.getByText('Payment Management'));
 
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Payment queue unavailable');
@@ -45,29 +56,29 @@ describe('AdminDashboard Payment Reconciliation', () => {
     expect(screen.getByText('Retry')).toBeTruthy();
   });
 
-  it('renders UTR, expected/claimed/verified amounts, and requires bank statement confirmation in modal', async () => {
+  it('renders Razorpay payment metrics, order/payment IDs, and requires confirmation in Refund modal', async () => {
     adminApi.getPayments.mockResolvedValue([
       {
         id: 10,
         request_id: 42,
         order_ref: 'MRG-2026-TEST1',
         customer_name: 'Dr. Jane Doe',
+        customer_username: 'jane',
         customer_email: 'jane@university.edu',
-        utr: '123456789012',
+        is_legacy: false,
+        razorpay_order_id: 'order_Test123',
+        razorpay_payment_id: 'pay_Test456',
+        payment_method: 'upi',
         expected_amount: 1000,
-        amount: 500,
-        received_amount: 0,
-        status: 'submitted',
+        amount: 1000,
+        received_amount: 1000,
+        outstanding_balance: 0,
+        refund_amount_paise: 0,
+        status: 'verified',
         created_at: '2026-12-09T10:00:00Z',
-        screenshot_url: null,
       },
     ]);
-    adminApi.verifyPayment.mockResolvedValueOnce({
-      id: 10,
-      status: 'partially_paid',
-      received_amount: 500,
-      expected_amount: 1000,
-    });
+    adminApi.refundPayment.mockResolvedValueOnce({ id: 10, status: 'refunded' });
 
     render(
       <MemoryRouter>
@@ -75,33 +86,32 @@ describe('AdminDashboard Payment Reconciliation', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByText('UTR Payment Reconciliation'));
+    fireEvent.click(screen.getByText('Payment Management'));
 
     await waitFor(() => {
-      expect(screen.getByText('123456789012')).toBeTruthy();
+      expect(screen.getByText('order_Test123')).toBeTruthy();
     });
-    expect(screen.getByText('Dr. Jane Doe')).toBeTruthy();
+    expect(screen.getByText('jane')).toBeTruthy();
     expect(screen.getByText('jane@university.edu')).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Verify / Reconcile'));
+    fireEvent.click(screen.getByText('Refund'));
 
-    const submitBtn = screen.getByText(/Record Partial \/ Shortfall/i);
-    expect(submitBtn.disabled).toBe(true);
+    const confirmBtn = screen.getByText('Confirm Refund');
+    expect(confirmBtn.disabled).toBe(true);
 
-    const checkbox = screen.getByRole('checkbox');
-    fireEvent.click(checkbox);
-    expect(submitBtn.disabled).toBe(false);
+    fireEvent.change(screen.getByPlaceholderText('Reason for refund...'), {
+      target: { value: 'Customer cancelled' },
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(confirmBtn.disabled).toBe(false);
 
-    fireEvent.click(submitBtn);
+    fireEvent.click(confirmBtn);
 
     await waitFor(() => {
-      expect(adminApi.verifyPayment).toHaveBeenCalledWith(
-        10,
-        expect.objectContaining({
-          actual_received_amount: 500,
-          bank_statement_confirmed: true,
-        })
-      );
+      expect(adminApi.refundPayment).toHaveBeenCalledWith(10, {
+        reason: 'Customer cancelled',
+        confirm_refund: true,
+      });
     });
   });
 });

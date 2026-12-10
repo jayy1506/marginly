@@ -28,6 +28,7 @@ ALLOWED_TRANSITIONS: dict[RequestStatus, set[RequestStatus]] = {
     RequestStatus.READY: {
         RequestStatus.READY,
         RequestStatus.PAYMENT_SUBMITTED,
+        RequestStatus.PAID,
         RequestStatus.CANCELLED,
     },
     RequestStatus.PAYMENT_SUBMITTED: {

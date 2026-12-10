@@ -1,4 +1,5 @@
 from tests.conftest import auth_headers, make_minimal_docx_bytes, make_minimal_pdf_bytes
+from tests.razorpay_helpers import complete_razorpay_payment
 
 
 def test_lead_capture_crm_and_export_authorization(client):
@@ -120,7 +121,7 @@ def test_cms_resources_and_institutional_portal(client):
     assert upd.status_code == 200 and upd.json()["quoted_amount"] == 85000
 
 
-def test_referral_fraud_prevention_and_bi_metrics(client):
+def test_referral_fraud_prevention_and_bi_metrics(client, monkeypatch):
     # User A gets referral code
     ref_code = client.get("/api/v1/referrals/me", headers=auth_headers("token-user-a")).json()["referral_code"]
 
@@ -169,12 +170,7 @@ def test_referral_fraud_prevention_and_bi_metrics(client):
             "docx_file": ("f.docx", make_minimal_docx_bytes(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         },
     )
-    pid = client.post(
-        "/api/v1/payments/submit-utr",
-        headers=auth_headers("token-user-b"),
-        data={"request_id": req_b, "utr": "555666777888", "amount": "1000"},
-    ).json()["id"]
-    client.post(f"/api/v1/admin/payments/{pid}/verify", headers=auth_headers("token-admin"))
+    assert complete_razorpay_payment(client, monkeypatch, req_b, token="token-user-b").status_code == 200
 
     # Claim succeeds once, duplicate blocked
     claim = client.post(

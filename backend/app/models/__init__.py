@@ -17,7 +17,7 @@ from app.models.growth import (
     ResourceArticle,
 )
 from app.models.file import File, FileKind
-from app.models.payment import Payment, PaymentStatus, PaymentTransaction
+from app.models.payment import Payment, PaymentStatus, PaymentTransaction, RazorpayWebhookEvent
 from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
 from app.models.user import User, UserRole
@@ -32,6 +32,7 @@ __all__ = [
     "Payment",
     "PaymentStatus",
     "PaymentTransaction",
+    "RazorpayWebhookEvent",
     "File",
     "FileKind",
     "Comment",

@@ -1,14 +1,13 @@
-import api, { API_TIMEOUTS } from './client';
+import api from './client';
 
 export const paymentsApi = {
   getPaymentInfo: async (requestId, config = {}) => (await api.get(`/payments/info/${requestId}`, config)).data,
-  submitUtr: async (formData, { onUploadProgress, signal } = {}) =>
-    (
-      await api.post('/payments/submit-utr', formData, {
-        headers: { 'Content-Type': undefined },
-        timeout: API_TIMEOUTS.UPLOAD,
-        onUploadProgress,
-        signal,
-      })
-    ).data,
+  createRazorpayOrder: async (requestId) =>
+    (await api.post('/payments/razorpay/create-order', { request_id: Number(requestId) })).data,
+  verifyRazorpayPayment: async (payload) =>
+    (await api.post('/payments/razorpay/verify', payload)).data,
+  checkRazorpayStatus: async (requestId) =>
+    (await api.post(`/payments/razorpay/check-status/${requestId}`)).data,
+  getPaymentReceipt: async (requestId) =>
+    (await api.get(`/payments/receipt/${requestId}`)).data,
 };

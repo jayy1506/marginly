@@ -8,8 +8,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
-
 from app.core.deps import get_current_user, get_db, require_verified_user
+from app.core.payment_auth import verify_deliverable_payment_access
 from app.core.sanitizer import sanitize_text
 from app.models.audit import AuditLog
 from app.models.comment import Comment
@@ -740,22 +740,7 @@ def get_deliverable_downloads(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
 
     if current_user.role != UserRole.ADMIN:
-        if req.status not in [RequestStatus.PAID, RequestStatus.DELIVERED, RequestStatus.COMPLETED]:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
-            )
-        if not req.payment or req.payment.status not in (PaymentStatus.VERIFIED, PaymentStatus.OVERPAYMENT):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Full manuscript deliverables are locked until payment is verified by Marginly.",
-            )
-        verified_total = req.payment.received_amount if req.payment.received_amount else req.payment.amount
-        if not req.price or req.price <= 0 or verified_total < req.price:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Full manuscript deliverables are locked until full payment for the quoted amount is verified.",
-            )
+        verify_deliverable_payment_access(req)
 
     deliverable_files = (
         db.query(FileModel)

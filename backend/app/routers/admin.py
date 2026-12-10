@@ -16,9 +16,15 @@ from app.models.payment import Payment, PaymentStatus, PaymentTransaction
 from app.models.request import Request, RequestStatus, ServiceType
 from app.models.setting import SystemSetting
 from app.models.user import User
+from app.routers.payments import _apply_captured_razorpay_payment, _get_razorpay_client
 from app.routers.requests import serialize_request
 from app.schemas.audit import AuditLogOut
-from app.schemas.payment import PaymentOut, PaymentTransactionOut, PaymentVerifyInput
+from app.schemas.payment import (
+    LegacyReconcileRequest,
+    PaymentOut,
+    PaymentTransactionOut,
+    RazorpayRefundRequest,
+)
 from app.schemas.request import AdminQuoteRequest, AdminRejectRequest, RequestOut
 from app.schemas.setting import SettingOut, SettingUpdate
 from app.services.preview import generate_first_page_preview_bytes
@@ -51,14 +57,29 @@ def _serialize_admin_payment(p: Payment, admin_user_id: int) -> PaymentOut:
         order_ref=req.order_ref if req else None,
         service_type=req.service_type.value if (req and req.service_type) else None,
         customer_name=req.user.name if (req and req.user) else None,
+        customer_username=req.user.email.split("@")[0] if (req and req.user and req.user.email) else None,
         customer_email=req.user.email if (req and req.user) else None,
         expected_amount=expected,
         received_amount=received,
         outstanding_balance=outstanding,
         overpayment_amount=overpayment,
+        payment_provider=getattr(p, "payment_provider", "razorpay") or "razorpay",
+        is_legacy=bool(getattr(p, "is_legacy", False)),
+        razorpay_order_id=getattr(p, "razorpay_order_id", None),
+        razorpay_payment_id=getattr(p, "razorpay_payment_id", None),
+        expected_amount_paise=getattr(p, "expected_amount_paise", None),
+        captured_amount_paise=getattr(p, "captured_amount_paise", 0) or 0,
+        currency=getattr(p, "currency", "INR") or "INR",
+        payment_environment=getattr(p, "payment_environment", "test") or "test",
+        payment_method=getattr(p, "payment_method", None),
+        gateway_fee_paise=getattr(p, "gateway_fee_paise", 0) or 0,
+        gateway_tax_paise=getattr(p, "gateway_tax_paise", 0) or 0,
+        refund_amount_paise=getattr(p, "refund_amount_paise", 0) or 0,
+        receipt_number=getattr(p, "receipt_number", None),
+        captured_at=getattr(p, "captured_at", None),
         utr=p.utr,
         amount=p.amount,
-        screenshot_url=_signed_screenshot_url(p, admin_user_id),
+        screenshot_url=_signed_screenshot_url(p, admin_user_id) if getattr(p, "is_legacy", False) else None,
         status=p.status,
         rejection_reason=p.rejection_reason,
         bank_reference=p.bank_reference,
@@ -427,189 +448,166 @@ def get_payment_queue(
     return [_serialize_admin_payment(p, admin_user.id) for p in payments]
 
 
-@router.post("/payments/{id}/verify", response_model=PaymentOut)
-def verify_payment(
-    id: int,
-    payload: PaymentVerifyInput | None = Body(None),
+@router.get("/payments/summary")
+def get_payment_management_summary(
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    if payload and payload.bank_statement_confirmed is False:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please confirm that you have checked the actual bank statement before verifying.",
-        )
+    env_mode = settings.RAZORPAY_MODE
+    payments = db.query(Payment).options(joinedload(Payment.request)).all()
+    scoped = [p for p in payments if not getattr(p, "is_legacy", False) and getattr(p, "payment_environment", "test") == env_mode]
+    total_captured_paise = sum(getattr(p, "captured_amount_paise", 0) or 0 for p in scoped if p.status in (PaymentStatus.VERIFIED, PaymentStatus.CAPTURED, PaymentStatus.OVERPAYMENT))
+    successful_count = sum(1 for p in scoped if p.status in (PaymentStatus.VERIFIED, PaymentStatus.CAPTURED, PaymentStatus.OVERPAYMENT))
+    pending_count = sum(1 for p in scoped if p.status in (PaymentStatus.CREATED, PaymentStatus.PENDING, PaymentStatus.PARTIALLY_PAID))
+    failed_count = sum(1 for p in scoped if p.status in (PaymentStatus.FAILED, PaymentStatus.REJECTED))
+    refunded_paise = sum(getattr(p, "refund_amount_paise", 0) or 0 for p in scoped)
+    gateway_charges_paise = sum((getattr(p, "gateway_fee_paise", 0) or 0) + (getattr(p, "gateway_tax_paise", 0) or 0) for p in scoped)
+    net_settlement_paise = max(0, total_captured_paise - refunded_paise - gateway_charges_paise)
+    outstanding_paise = sum(
+        max(0, ((p.expected_amount_paise or ((p.request.price or 0) * 100 if p.request else 0)) - (getattr(p, "captured_amount_paise", 0) or 0)))
+        for p in scoped
+        if p.status not in (PaymentStatus.REFUNDED,)
+    )
+    return {
+        "environment": env_mode,
+        "total_captured_paise": total_captured_paise,
+        "successful_count": successful_count,
+        "pending_count": pending_count,
+        "failed_count": failed_count,
+        "refunded_paise": refunded_paise,
+        "gateway_charges_paise": gateway_charges_paise,
+        "net_settlement_paise": net_settlement_paise,
+        "outstanding_paise": outstanding_paise,
+    }
 
-    pay_query = db.query(Payment).filter(Payment.id == id)
-    if db.bind and db.bind.dialect.name == "postgresql":
-        pay_query = pay_query.with_for_update()
-    payment = pay_query.first()
+
+@router.post("/payments/{id}/verify")
+def retired_verify_payment(id: int, admin_user: User = Depends(require_admin)):
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Manual UTR payment verification has been retired. Payments are verified automatically via Razorpay.",
+    )
+
+
+@router.post("/payments/{id}/reject")
+def retired_reject_payment(id: int, admin_user: User = Depends(require_admin)):
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Manual UTR payment rejection has been retired.",
+    )
+
+
+@router.post("/payments/{id}/refresh", response_model=PaymentOut)
+def refresh_razorpay_payment_status(
+    id: int,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+):
+    payment = db.query(Payment).options(joinedload(Payment.request)).filter(Payment.id == id).first()
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
+    if getattr(payment, "is_legacy", False) or not payment.razorpay_order_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only Razorpay orders can be refreshed from the gateway.")
 
-    if payment.status not in (PaymentStatus.SUBMITTED, PaymentStatus.UNDER_VERIFICATION):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot verify payment in '{payment.status.value}' state.",
+    rzp_client = _get_razorpay_client()
+    try:
+        items_res = rzp_client.order.payments(payment.razorpay_order_id)
+        items = items_res.get("items", []) if isinstance(items_res, dict) else []
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Razorpay status refresh failed: {exc}") from exc
+
+    captured = [p for p in items if p.get("status") == "captured"]
+    if captured:
+        payment = _apply_captured_razorpay_payment(
+            db, payment.request, payment, captured[-1], actor=admin_user.email, user_id=payment.request.user_id
         )
-
-    req = payment.request
-    if payload and payload.actual_received_amount is not None:
-        actual_received = payload.actual_received_amount
-    elif payload and payload.received_amount is not None:
-        actual_received = payload.received_amount
-    else:
-        actual_received = payment.amount
-
-    raw_note = (payload.reconciliation_notes or payload.review_note) if payload else None
-    note_clean = sanitize_text(raw_note) if raw_note else None
-    bank_ref = sanitize_text(payload.bank_transaction_reference) if (payload and payload.bank_transaction_reference) else None
-    tx_date = payload.transaction_date.strip() if (payload and payload.transaction_date) else None
-    now = _utcnow_naive()
-
-    pending_tx = next(
-        (t for t in (payment.transactions or []) if t.status in ("submitted", "under_verification")),
-        None,
-    )
-    if pending_tx:
-        pending_tx.received_amount = actual_received
-        pending_tx.bank_reference = bank_ref
-        pending_tx.transaction_date = tx_date
-        pending_tx.reconciliation_notes = note_clean
-        pending_tx.verified_by = admin_user.email
-        pending_tx.verified_at = now
-        pending_tx.status = "verified" if actual_received > 0 else "rejected"
-
-    if payment.transactions:
-        total_verified = sum(t.received_amount for t in payment.transactions if t.status == "verified")
-    else:
-        total_verified = actual_received
-
-    payment.expected_amount = req.price
-    payment.received_amount = total_verified
-    payment.bank_reference = bank_ref
-    payment.transaction_date = tx_date
-    payment.reconciliation_notes = note_clean
-    payment.verified_by = admin_user.email
-
-    if req.price is None or req.price <= 0 or total_verified <= 0:
-        validate_status_transition(req.status, RequestStatus.READY)
-        payment.status = PaymentStatus.REJECTED
-        payment.rejection_reason = note_clean or "No credited amount verified in bank statement."
-        req.status = RequestStatus.READY
-        db.add(
-            AuditLog(
-                admin_email=admin_user.email,
-                request_id=req.id,
-                action="PAYMENT_ZERO_REJECTED",
-                details=f"Admin recorded ₹{actual_received} for UTR {payment.utr}. Rejected. Note: {payment.rejection_reason}",
-            )
-        )
-        if req.user:
-            email_service.notify_payment_rejected(req.user.email, req.title, req.id, payment.rejection_reason, db=db, user_id=req.user.id)
+    elif any(p.get("status") == "failed" for p in items) and payment.status not in (PaymentStatus.VERIFIED, PaymentStatus.OVERPAYMENT):
+        payment.status = PaymentStatus.FAILED
         db.commit()
         db.refresh(payment)
-        return _serialize_admin_payment(payment, admin_user.id)
-
-    if total_verified < req.price:
-        validate_status_transition(req.status, RequestStatus.READY)
-        shortfall = req.price - total_verified
-        payment.status = PaymentStatus.PARTIALLY_PAID
-        payment.rejection_reason = note_clean or (
-            f"Partial payment verified (₹{total_verified} of ₹{req.price}). "
-            f"Remaining ₹{shortfall} is required to unlock deliverables."
-        )
-        req.status = RequestStatus.READY
-        db.add(
-            AuditLog(
-                admin_email=admin_user.email,
-                request_id=req.id,
-                action="PAYMENT_PARTIAL_REVIEW",
-                details=f"Admin verified ₹{actual_received} (cumulative ₹{total_verified} of ₹{req.price}) for UTR {payment.utr}. Kept locked.",
-            )
-        )
-        if req.user:
-            email_service.notify_payment_rejected(req.user.email, req.title, req.id, payment.rejection_reason, db=db, user_id=req.user.id)
-        db.commit()
-        db.refresh(payment)
-        return _serialize_admin_payment(payment, admin_user.id)
-
-    validate_status_transition(req.status, RequestStatus.PAID)
-    payment.status = PaymentStatus.OVERPAYMENT if total_verified > req.price else PaymentStatus.VERIFIED
-    payment.rejection_reason = note_clean
-    payment.verified_at = now
-    req.status = RequestStatus.PAID
-    if not req.invoice_number:
-        req.invoice_number = f"INV-{req.order_ref}"
-
-    audit = AuditLog(
-        admin_email=admin_user.email,
-        request_id=req.id,
-        action="VERIFY_PAYMENT",
-        details=f"Admin verified UTR {payment.utr} for ₹{actual_received} (cumulative ₹{total_verified}, quoted ₹{req.price}). Deliverables unlocked.",
-    )
-    db.add(audit)
-    if req.user:
-        email_service.notify_payment_confirmed(req.user.email, req.title, req.id, total_verified, db=db, user_id=req.user.id)
-    db.commit()
-    db.refresh(payment)
-
     return _serialize_admin_payment(payment, admin_user.id)
 
 
-@router.post("/payments/{id}/reject", response_model=PaymentOut)
-def reject_payment(
+@router.post("/payments/{id}/refund", response_model=PaymentOut)
+def refund_razorpay_payment(
     id: int,
-    payload: AdminRejectRequest,
+    payload: RazorpayRefundRequest,
     db: Session = Depends(get_db),
     admin_user: User = Depends(require_admin),
 ):
-    pay_query = db.query(Payment).filter(Payment.id == id)
-    if db.bind and db.bind.dialect.name == "postgresql":
-        pay_query = pay_query.with_for_update()
-    payment = pay_query.first()
+    if not payload.confirm_refund:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Administrator refund confirmation is required.")
+
+    payment = db.query(Payment).options(joinedload(Payment.request)).filter(Payment.id == id).first()
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
+    if getattr(payment, "is_legacy", False) or not payment.razorpay_payment_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Gateway refunds are only supported for captured Razorpay payments.")
+    if payment.status == PaymentStatus.REFUNDED:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment has already been refunded.")
 
-    if payment.status not in (PaymentStatus.SUBMITTED, PaymentStatus.UNDER_VERIFICATION):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot reject payment in '{payment.status.value}' state.",
+    refund_paise = payload.amount_paise or payment.captured_amount_paise or ((payment.received_amount or 0) * 100)
+    if refund_paise <= 0 or refund_paise > (payment.captured_amount_paise or ((payment.received_amount or 0) * 100)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid refund amount.")
+
+    rzp_client = _get_razorpay_client()
+    try:
+        refund_obj = rzp_client.payment.refund(
+            payment.razorpay_payment_id,
+            {"amount": refund_paise, "notes": {"reason": sanitize_text(payload.reason) or payload.reason}},
         )
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Razorpay refund failed: {exc}") from exc
 
     req = payment.request
-    validate_status_transition(req.status, RequestStatus.READY)
-
-    rejected_utr = payment.utr
-    reason_clean = sanitize_text(payload.reason) or payload.reason.strip()
-    pending_tx = next(
-        (t for t in (payment.transactions or []) if t.status in ("submitted", "under_verification")),
-        None,
-    )
-    if pending_tx:
-        pending_tx.status = "rejected"
-        pending_tx.reconciliation_notes = reason_clean
-        pending_tx.verified_by = admin_user.email
-        pending_tx.verified_at = _utcnow_naive()
-
-    payment.status = PaymentStatus.PARTIALLY_PAID if (payment.received_amount or 0) > 0 else PaymentStatus.REJECTED
-    # Free the 12-digit UTR so accidental/malicious claims cannot permanently block legitimate users
-    payment.utr = f"R{payment.id:011d}"[:12]
-    payment.rejection_reason = f"[UTR {rejected_utr}] {reason_clean}"
-    req.status = RequestStatus.READY
-
-    audit = AuditLog(
-        admin_email=admin_user.email,
-        request_id=req.id,
-        action="REJECT_PAYMENT",
-        details=f"Admin rejected payment UTR {rejected_utr}. Reason: {reason_clean}",
-    )
-    db.add(audit)
-    if req.user:
-        email_service.notify_payment_rejected(req.user.email, req.title, req.id, reason_clean, db=db, user_id=req.user.id)
+    payment.refund_amount_paise = (payment.refund_amount_paise or 0) + refund_paise
+    payment.status = PaymentStatus.REFUNDED
+    payment.reconciliation_notes = f"Refund {refund_obj.get('id', '')}: {sanitize_text(payload.reason) or payload.reason}"
+    if req:
+        req.refund_amount = (req.refund_amount or 0) + (refund_paise // 100)
+        req.refund_reason = sanitize_text(payload.reason) or payload.reason
+        req.status = RequestStatus.REFUNDED
+        db.add(
+            AuditLog(
+                admin_email=admin_user.email,
+                request_id=req.id,
+                action="RAZORPAY_REFUND_ISSUED",
+                details=f"Refunded {refund_paise} paise for {payment.razorpay_payment_id}. Deliverables locked.",
+            )
+        )
     db.commit()
     db.refresh(payment)
+    return _serialize_admin_payment(payment, admin_user.id)
 
+
+@router.post("/payments/{id}/reconcile-legacy", response_model=PaymentOut)
+def reconcile_legacy_payment(
+    id: int,
+    payload: LegacyReconcileRequest,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+):
+    payment = db.query(Payment).options(joinedload(Payment.request)).filter(Payment.id == id).first()
+    if not payment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment record not found")
+    if not getattr(payment, "is_legacy", False):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Legacy reconciliation cannot be used on Razorpay orders.")
+
+    note = sanitize_text(payload.reconciliation_notes) or payload.reconciliation_notes.strip()
+    payment.reconciliation_notes = note
+    payment.verified_by = admin_user.email
+    if payload.mark_resolved and payment.status != PaymentStatus.VERIFIED:
+        payment.rejection_reason = f"[Legacy Audit] {note}"
+    db.add(
+        AuditLog(
+            admin_email=admin_user.email,
+            request_id=payment.request_id,
+            action="LEGACY_PAYMENT_RECONCILED",
+            details=f"Historical reconciliation note recorded: {note}",
+        )
+    )
+    db.commit()
+    db.refresh(payment)
     return _serialize_admin_payment(payment, admin_user.id)
 
 
@@ -682,22 +680,8 @@ def update_settings(
 
 
 @router.post("/settings/qr-upload")
-def upload_qr_image(
-    file: UploadFile = FastAPIFile(...),
-    db: Session = Depends(get_db),
-    admin_user: User = Depends(require_admin),
-):
-    orig, rel, size, mime = storage_service.validate_and_save(
-        file,
-        subfolder="settings",
-        allowed_extensions=["png", "jpg", "jpeg"],
+def retired_upload_qr_image(admin_user: User = Depends(require_admin)):
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Manual UPI QR upload has been retired. Marginly uses Razorpay Standard Checkout.",
     )
-    s = db.query(SystemSetting).filter(SystemSetting.key == "upi_qr_url").first()
-    new_url = f"/api/v1/files/public/{os.path.basename(rel)}"
-    if not s:
-        s = SystemSetting(key="upi_qr_url", value=new_url)
-        db.add(s)
-    else:
-        s.value = new_url
-    db.commit()
-    return {"qr_url": new_url}
