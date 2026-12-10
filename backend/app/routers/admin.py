@@ -239,6 +239,48 @@ def reject_request(
     return serialize_request(req, db)
 
 
+@router.delete("/requests/{id}")
+def delete_request(
+    id: int,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+):
+    req = db.query(Request).filter(Request.id == id).first()
+    if not req:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+
+    order_ref = req.order_ref
+    title = req.title
+    prev_status = req.status.value if req.status else "unknown"
+    stored_paths = [f.stored_path for f in (req.files or []) if f.stored_path]
+    if req.payment and getattr(req.payment, "screenshot_path", None):
+        stored_paths.append(req.payment.screenshot_path)
+
+    # Preserve existing audit trail entries while allowing request deletion
+    db.query(AuditLog).filter(AuditLog.request_id == req.id).update(
+        {AuditLog.request_id: None}, synchronize_session=False
+    )
+    req.audit_logs.clear()
+
+    audit = AuditLog(
+        admin_email=admin_user.email,
+        request_id=None,
+        action="DELETE_REQUEST",
+        details=f"Deleted request {order_ref} (id={id}, title={title}, status={prev_status})",
+    )
+    db.add(audit)
+    db.delete(req)
+    db.commit()
+
+    for path in stored_paths:
+        try:
+            storage_service.delete_file(path)
+        except Exception:
+            pass
+
+    return {"status": "deleted", "id": id, "order_ref": order_ref}
+
+
 @router.post("/requests/{id}/quote", response_model=RequestOut)
 def set_request_quote(
     id: int,

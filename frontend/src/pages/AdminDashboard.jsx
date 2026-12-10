@@ -25,7 +25,8 @@ import {
   Loader2,
   Copy,
   Check,
-  Users
+  Users,
+  Trash2
 } from 'lucide-react';
 
 export const AdminDashboard = () => {
@@ -46,6 +47,7 @@ export const AdminDashboard = () => {
   // Action Modals
   const [quoteModal, setQuoteModal] = useState({ open: false, reqId: null, price: '', deadline: '' });
   const [rejectModal, setRejectModal] = useState({ open: false, reqId: null, reason: '' });
+  const [deleteModal, setDeleteModal] = useState({ open: false, req: null, loading: false });
   const [deliverablesModal, setDeliverablesModal] = useState({ open: false, reqId: null, pdfFile: null, docxFile: null });
   const [refundModal, setRefundModal] = useState({
     open: false,
@@ -205,6 +207,20 @@ export const AdminDashboard = () => {
       fetchQueue();
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to reject request.');
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteModal.req) return;
+    setDeleteModal((prev) => ({ ...prev, loading: true }));
+    try {
+      await adminApi.deleteRequest(deleteModal.req.id);
+      setSuccess(`Request ${deleteModal.req.order_ref} deleted.`);
+      setDeleteModal({ open: false, req: null, loading: false });
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to delete request.');
+      setDeleteModal((prev) => ({ ...prev, loading: false }));
     }
   };
 
@@ -542,6 +558,15 @@ export const AdminDashboard = () => {
                           >
                             Details
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteModal({ open: true, req: r, loading: false })}
+                            aria-label={`Delete ${r.order_ref}`}
+                            className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded text-[11px] font-bold inline-flex items-center space-x-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Delete</span>
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -1016,6 +1041,46 @@ export const AdminDashboard = () => {
         onClose={() => setDeliverablesModal({ open: false, reqId: null, pdfFile: null, docxFile: null })}
         onSuccess={handleDeliverablesSuccess}
       />
+
+      {/* MODAL 5: DELETE REQUEST CONFIRMATION */}
+      {deleteModal.open && deleteModal.req && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
+            <div className="flex items-start space-x-3">
+              <div className="p-2 bg-red-100 text-red-600 rounded-lg">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Delete Manuscript Request</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Are you sure you want to permanently delete{' '}
+                  <span className="font-mono font-semibold text-slate-900">{deleteModal.req.order_ref}</span>{' '}
+                  ({deleteModal.req.title})? This removes its uploaded files and associated records and cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end space-x-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteModal.loading}
+                onClick={() => setDeleteModal({ open: false, req: null, loading: false })}
+                className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteModal.loading}
+                onClick={handleDeleteConfirm}
+                className="px-4 py-1.5 text-xs font-bold bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 inline-flex items-center space-x-1.5"
+              >
+                {deleteModal.loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{deleteModal.loading ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL 4: RAZORPAY REFUND CONFIRMATION */}
       {refundModal.open && (

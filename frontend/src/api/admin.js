@@ -5,6 +5,7 @@ export const adminApi = {
   getRequestDetail: async (id) => (await api.get(`/admin/requests/${id}`)).data,
   approveRequest: async (id) => (await api.post(`/admin/requests/${id}/approve`)).data,
   rejectRequest: async (id, reason) => (await api.post(`/admin/requests/${id}/reject`, { reason })).data,
+  deleteRequest: async (id) => (await api.delete(`/admin/requests/${id}`)).data,
   setQuote: async (id, price, deadline = null) => (await api.post(`/admin/requests/${id}/quote`, { price, deadline })).data,
   markInProgress: async (id) => (await api.post(`/admin/requests/${id}/in-progress`)).data,
   
