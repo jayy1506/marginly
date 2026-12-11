@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { UploadCloud, FileText, X, CheckCircle2, AlertCircle, Loader2, RotateCw } from 'lucide-react';
 import { adminApi } from '../api/admin';
+import { checkBackendReadiness, warmUpBackend } from '../api/client';
 import { getApiErrorInfo } from '../lib/authErrors';
 
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -19,6 +20,12 @@ export const DeliverablesUploadModal = ({ open, reqId, onClose, onSuccess }) => 
   const [uploadPercent, setUploadPercent] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const abortRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      warmUpBackend();
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -68,7 +75,7 @@ export const DeliverablesUploadModal = ({ open, reqId, onClose, onSuccess }) => 
     setStage('uploading');
     setUploadPercent(0);
 
-    try {
+    const attemptUpload = async () => {
       const formData = new FormData();
       formData.append('pdf_file', pdfFile);
       formData.append('docx_file', docxFile);
@@ -85,6 +92,25 @@ export const DeliverablesUploadModal = ({ open, reqId, onClose, onSuccess }) => 
           }
         },
       });
+    };
+
+    try {
+      try {
+        await attemptUpload();
+      } catch (firstErr) {
+        const status = firstErr?.response?.status;
+        const isTransient =
+          !firstErr?.response && (firstErr?.code === 'ERR_NETWORK' || firstErr?.message === 'Network Error');
+        if ((isTransient || status === 502 || status === 503 || status === 504) && !controller.signal.aborted) {
+          setStage('validating');
+          setUploadPercent(0);
+          await checkBackendReadiness({ signal: controller.signal }).catch(() => {});
+          setStage('uploading');
+          await attemptUpload();
+        } else {
+          throw firstErr;
+        }
+      }
 
       setUploadPercent(100);
       setStage('completed');
