@@ -1,4 +1,12 @@
-# Marginly — Professional Manuscript Editorial & Review Platform
+# Marginly — Manuscript Editorial & Review
+
+![React](https://img.shields.io/badge/React-3776AB) ![FastAPI](https://img.shields.io/badge/FastAPI-009688) ![Firebase](https://img.shields.io/badge/Firebase-646CFF) ![Supabase](https://img.shields.io/badge/Supabase-3ECF8E)
+
+**Academic manuscript formatting and peer review**
+
+[Backend](backend/) · [Frontend](frontend/) · [Docs](docs/)
+
+---
 
 Marginly is a full-stack academic manuscript editing, journal formatting, statistical review, and peer-feedback web platform built for independent researchers and scholars.
 
@@ -179,3 +187,7 @@ The frontend can be deployed to Cloudflare Workers Static Assets using [frontend
 - [x] 5-minute cryptographically signed download tokens for paid deliverables.
 - [x] Legal pages published: Terms of Service, Privacy Policy, Refund Policy, Academic Integrity Statement, Contact.
 - [x] Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options) and `/health` endpoint active.
+
+---
+
+Maintained by [Jay Thakre](https://github.com/jayy1506).
